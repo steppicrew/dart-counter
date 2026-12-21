@@ -12,9 +12,10 @@ Node 22 is pinned in `.node-version`; the system Node may be older, so in a fres
 pnpm install
 pnpm dev                 # http://localhost:5173
 pnpm dev:https           # LAN, self-signed cert, for phones other than the adb one
-adb reverse tcp:5173 tcp:5173   # owner's Android phone: then open http://localhost:5173
+                         # owner's Android phone: see "Testing on the owner's phone"
 pnpm build               # tsc -b + vite build (includes the service worker)
-pnpm preview             # serve dist/; the service worker only runs here, not in dev
+pnpm preview --port 5173 # serve dist/; the service worker only runs here, not in dev
+                         # (4173, preview's default, is used by another project's session)
 pnpm lint
 pnpm test                # vitest, all pure-TS tests
 pnpm vitest run src/board/geometry.test.ts -t "radial wires"   # one file / one test name
@@ -161,6 +162,36 @@ The owner has an Android phone, but **no iPhone and no dart board**. Plan for th
 - **iPhone:** only friends can test, so iPhone checks are rare and batched at milestone ends. Until then, use Playwright's WebKit engine for layout and logic (it does not cover the camera, PWA install or iOS Safari quirks), and stick to well-supported APIs with feature detection. A **Diagnostics screen** lists what the device supports (camera constraints and capabilities, `BarcodeDetector`, Wake Lock, WebRTC ICE candidate types, standalone mode, storage) with a "copy report" button, so a friend can send one block of text instead of describing what they saw. iPhone testers need the app on a public HTTPS URL (static hosting), not a LAN dev server.
 - **No board:** milestones 1, 2, 5 and the game logic need no board. For vision work (3, 4, 6), generate **synthetic fixtures**: render the board from `board/geometry.ts`, add dart images at known positions, warp it with known camera homographies, and add blur, noise, lighting changes and shadows. This gives exact ground truth, so `pnpm test:vision` can measure error in mm. A printed full-size board (paper, 451 mm) on a wall is the cheap step towards real images. Real-board fixtures (from a bought board or a friend's) are still needed before milestone 7.
 
+## Testing on the owner's phone
+
+Read the global `android-device-testing` skill first. The same lessons are written up for a native app in `../health-connect-view/CLAUDE.md` ("Testing on hardware"). The phone is a Xiaomi on HyperOS: **no input injection** (`adb shell input` tap/keyevent/Back all fail), no `settings put`, no `wm size`, no forced rotation. `am start`, `adb exec-out screencap` and Chrome's DevTools socket work.
+
+**The phone is shared with other Claude sessions** (for example `shotsnap`, another PWA). Before using it, ask them over SendMessage and agree on a slot. Afterwards, remove your forwards and tell them you're done.
+- Ports: this project uses `adb reverse` **5173** and CDP forward **9333**. `shotsnap` uses 5174 and 9334.
+- An emulator (`emulator-5554`) is often attached and belongs to neither. Always pass `-s <phone serial>`.
+- Never run `adb kill-server`: it drops every other session's forwards.
+
+**PWA phase (until the Capacitor build, milestone 8):**
+
+```bash
+P=<phone serial>                       # from `adb devices -l`
+pnpm build && pnpm preview --port 5173 # or `pnpm dev` for hot reload (no service worker)
+adb -s $P reverse tcp:5173 tcp:5173    # http://localhost:5173 on the phone is a secure context
+adb -s $P shell am start -a android.intent.action.VIEW -d http://localhost:5173/ com.android.chrome
+adb -s $P forward tcp:9333 localabstract:chrome_devtools_remote
+curl -s localhost:9333/json            # Chrome's tabs, each with a webSocketDebuggerUrl
+adb -s $P exec-out screencap -p > shot.png
+# when done:
+adb -s $P reverse --remove tcp:5173; adb -s $P forward --remove tcp:9333
+```
+
+- Drive and inspect the page over **CDP** from a small Node 22 script (global `WebSocket`): `Runtime.evaluate` with `returnByValue: true` for state and console checks, `Page.captureScreenshot` for the page only, and `Input.dispatchTouchEvent` for taps inside the page. CDP input goes through Chrome, not Android's input system, so the injection block doesn't apply.
+- To open a screen directly, use a **dev-only URL parameter** (`?screen=<name>`, read only under `import.meta.env.DEV`, so production builds drop it). Navigate with `Page.navigate` or `am start`. Add it as soon as there are screens (milestone 2).
+- Anything outside the page needs the owner, and you must tell them exactly what to tap: "Add to Home screen", the camera permission prompt, Chrome menus, Back, turning the phone.
+- To seed state, write `localStorage` or IndexedDB with `Runtime.evaluate`, then `location.reload()`.
+
+**Capacitor phase (milestone 8):** debug build `applicationIdSuffix ".debug"`, label `[D] Doublecheck` via a `src/debug` manifest overlay, the orange/blue debug icon from `assets/brand/android/`. The first install is the owner tapping an APK in `Download/`; later updates use `adb install -r`. Never uninstall the debug app; use `pm clear` instead. Inspect the WebView via `webview_devtools_remote_<pid>`.
+
 ## Milestones
 
 1. **Skeleton:** Vite + React + TS PWA, installable and offline on Android (iPhone checked by friends later). `board/` geometry and `scoreAt()` with tests. `game/` X01 with tests.
@@ -191,7 +222,7 @@ German and English, via i18next + react-i18next, both bundled (offline, no loadi
 - All board positions are in millimetres in the board coordinate system (origin at the bull, +y towards 20, +x towards 6; see Board geometry). Pixels only exist inside `camera/` and `vision/`.
 - Every protocol message is a typed, versioned union in `protocol/`. Validate incoming messages; never trust a peer blindly.
 - Vision changes are checked against `tests/fixtures/` with `pnpm test:vision`, which prints hit rate and mean position error in mm.
-- Camera access needs a secure context. On the owner's Android phone use `adb reverse tcp:5173 tcp:5173` and open `http://localhost:5173` (localhost counts as secure, no certificate needed). Other phones on the LAN use `pnpm dev:https` (self-signed via `@vitejs/plugin-basic-ssl`; accept the warning once). A locally trusted CA such as mkcert does not help here, because every phone would need the CA installed.
+- Camera access needs a secure context. On the owner's Android phone use `adb reverse` and `http://localhost:5173` (localhost counts as secure, no certificate needed; see "Testing on the owner's phone"). Other phones on the LAN use `pnpm dev:https` (self-signed via `@vitejs/plugin-basic-ssl`; accept the warning once). A locally trusted CA such as mkcert does not help here, because every phone would need the CA installed.
 - Test on the owner's Android phone before calling a milestone done. iPhone testing is batched (see below).
 - No analytics and no runtime network requests other than peer connections and loading the app.
 - Commit small, with clear messages. Keep this file updated when an architecture decision changes.
