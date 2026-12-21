@@ -13,6 +13,7 @@ const MISS: ThrownDart = { segment: 0, multiplier: 0 };
 export function PlayScreen({ game }: { game: X01State }) {
   const { t, i18n } = useTranslation();
   const darts = useGameStore((s) => s.darts);
+  const checkout = useGameStore((s) => s.checkout);
   const { throwDart, correct, undo, quit } = useGameStore.getState();
   /** Index into the dart list of the dart being corrected, if any. */
   const [correcting, setCorrecting] = useState<number | null>(null);
@@ -84,9 +85,11 @@ export function PlayScreen({ game }: { game: X01State }) {
         <p className="turn-hint">
           {correcting !== null
             ? t('play.correctHint', { n: correcting - (turn?.firstDart ?? 0) + 1 })
-            : game.dartsInTurn === 0 && game.winner === null && current
-              ? t('play.upNext', { name: current.name })
-              : ' '}
+            : checkout
+              ? t('play.checkoutRoute', { name: current?.name ?? '', route: checkout.map((d) => formatDart(d, t)).join(' ') })
+              : game.dartsInTurn === 0 && game.winner === null && current
+                ? t('play.upNext', { name: current.name })
+                : ' '}
         </p>
       </section>
 
