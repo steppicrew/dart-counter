@@ -1,0 +1,16 @@
+@use 'vars' as vars;
+
+.update-banner {
+  position: fixed;
+  inset: auto vars.$space * 2 calc(env(safe-area-inset-bottom) + vars.$space * 2);
+  display: flex;
+  gap: vars.$space;
+  align-items: center;
+  padding: vars.$space vars.$space * 2;
+  background: vars.$color-surface;
+  border-radius: vars.$space;
+
+  span {
+    flex: 1;
+  }
+}
