@@ -2,6 +2,24 @@
 
 This is a new project with no code yet. Read this file in full before you write any code, and keep it up to date as decisions change.
 
+## Commands
+
+Node 22 is pinned in `.node-version`; the system Node may be older, so in a fresh shell run `eval "$(fnm env)" && fnm use` first.
+
+```bash
+pnpm install
+pnpm dev                 # http://localhost:5173
+pnpm dev:https           # LAN, self-signed cert, for phones other than the adb one
+adb reverse tcp:5173 tcp:5173   # owner's Android phone: then open http://localhost:5173
+pnpm build               # tsc -b + vite build (includes the service worker)
+pnpm preview             # serve dist/; the service worker only runs here, not in dev
+pnpm lint
+pnpm test                # vitest, all pure-TS tests
+pnpm vitest run src/board/geometry.test.ts -t "radial wires"   # one file / one test name
+```
+
+Run `pnpm lint`, `pnpm test` and `pnpm build` before every commit. TypeScript stays on 6.0 until typescript-eslint supports 7. New dependencies with install scripts must be approved or denied in `pnpm-workspace.yaml` (`allowBuilds`), or `pnpm add` fails.
+
 ## Goal
 
 An app that watches a steel-tip dart board with one or more phone cameras and scores each dart automatically.
