@@ -20,7 +20,7 @@ An app that watches a steel-tip dart board with one or more phone cameras and sc
 
 ## Stack
 
-- **Vite + TypeScript** (strict mode), **Svelte** UI. Vision, transport and game logic are framework-free TypeScript.
+- **Vite + TypeScript** (strict mode), **React 19** UI with **Zustand** for app state. Vision, transport and game logic are framework-free TypeScript; React only lives in `src/app/`.
 - **vite-plugin-pwa** (Workbox): manifest, offline cache of the whole app including WASM and models.
 - **OpenCV.js** (WASM) in a **Web Worker** for image processing. Later, an optional dart-tip keypoint model with **ONNX Runtime Web** (WASM / WebGPU).
 - **WebRTC DataChannels** for phone-to-phone messages. **QR codes**: generate with `qrcode`, scan with `BarcodeDetector` where available, else `jsQR` / `zxing-wasm`.
@@ -29,7 +29,7 @@ An app that watches a steel-tip dart board with one or more phone cameras and sc
 - **Vitest** (unit), **Playwright** (end-to-end, including two browser contexts talking over WebRTC).
 - Package manager: `pnpm`.
 
-**Overrides the global `typescript-react-style` skill:** this project uses Svelte (not React, no Zustand) and pnpm (not Yarn PnP). The skill's TypeScript strictness rules still apply; its React, state and package-manager rules do not.
+**Follows the global `typescript-react-style` skill, except for the package manager:** use pnpm, not Yarn PnP. Capacitor's Android Gradle files reference `node_modules/@capacitor/...` paths directly, which PnP does not provide.
 
 ## Board geometry
 
@@ -52,7 +52,7 @@ Coordinate system, as seen from the front of the board: origin at the bull, **+y
 
 ```
 src/
-  app/          Svelte screens: Setup, Pair, Calibrate, Play, History, Settings
+  app/          React screens: Setup, Pair, Calibrate, Play, History, Settings
   board/        Geometry + scoreAt() (pure)
   game/         X01 (301/501, double-out, bust rules), Cricket later (pure, no DOM)
   camera/       getUserMedia handling, frame grabbing, wake lock, torch/focus where supported
@@ -135,7 +135,7 @@ Messages are small JSON (a few hundred bytes per throw), with a `v` protocol ver
 
 ## Milestones
 
-1. **Skeleton:** Vite + Svelte + TS PWA, installable and offline on Android and iPhone. `board/` geometry and `scoreAt()` with tests. `game/` X01 with tests.
+1. **Skeleton:** Vite + React + TS PWA, installable and offline on Android and iPhone. `board/` geometry and `scoreAt()` with tests. `game/` X01 with tests.
 2. **Manual scoring:** tap the board to enter darts. Already a usable scoreboard.
 3. **Single camera, photo mode:** calibrate by tapping, then "take photo after each throw", detect the new dart by diffing against the previous photo, score it, tap to correct.
 4. **Single camera, live mode:** continuous frames, motion-settle detection, takeout detection.
