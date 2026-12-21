@@ -29,6 +29,8 @@ An app that watches a steel-tip dart board with one or more phone cameras and sc
 - **Vitest** (unit), **Playwright** (end-to-end, including two browser contexts talking over WebRTC).
 - Package manager: `pnpm`.
 
+**Overrides the global `typescript-react-style` skill:** this project uses Svelte (not React, no Zustand) and pnpm (not Yarn PnP). The skill's TypeScript strictness rules still apply; its React, state and package-manager rules do not.
+
 ## Board geometry
 
 Store in `src/board/geometry.ts` (millimetres, radius from center, standard steel-tip board; verify against the official WDF/PDC spec):
@@ -37,7 +39,14 @@ Store in `src/board/geometry.ts` (millimetres, radius from center, standard stee
 - Treble ring: 99 to 107 · Double ring: 162 to 170
 - Segment order clockwise from top: 20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5
 
+Coordinate system, as seen from the front of the board: origin at the bull, **+y towards 20 (up), +x towards 6 (right)**. Each segment is 18° wide, and 20 is centred on +y (spans ±9°). A wrong x direction mirrors the board, so test that (x > 0, y = 0) on the single ring scores 6 and (x < 0, y = 0) scores 11.
+
 `scoreAt(x, y)` in board millimetres is a pure function with full unit tests, including wire edges.
+
+**Exact-wire tie-break** (so tests and code agree; real throws hit a wire this exactly only through measurement noise, which fusion handles by flagging near-wire throws):
+
+- Rings are half-open on the outside: `r < 6.35` inner bull, `r < 15.9` outer bull, `99 ≤ r < 107` treble, `162 ≤ r < 170` double, `r ≥ 170` miss. A point exactly on a ring wire scores the **outer** region.
+- Segments are half-open going clockwise: a point exactly on a radial wire scores the segment **clockwise** of that wire (on the 20/1 wire → 1).
 
 ## Architecture
 
@@ -75,7 +84,7 @@ tests/fixtures/ Recorded frames per camera + labelled dart positions
 
 ### Fusion on the host
 
-- Phones do not need synced clocks. The host groups reports that arrive within a short window (around 1.5 s) into one throw.
+- Phones do not need synced clocks. The host groups reports by **its own arrival time**: reports that arrive within a short window (around 1.5 s) form one throw. A report's `tMs` is the camera's local clock. Use it only to order reports from that same camera, never to compare across cameras.
 - Combine positions weighted by confidence. If one camera reports occlusion or low confidence, trust the other. If they disagree across a segment or ring boundary, prefer the camera with the better view angle of that area, and flag the throw for one-tap correction.
 - Later improvement: intersect the dart axis lines from two cameras instead of using tips only.
 - The user can always tap the board image to correct a dart. Corrections are saved as training data.
@@ -133,14 +142,14 @@ Messages are small JSON (a few hundred bytes per throw), with a `v` protocol ver
 5. **Transport + pairing:** `PeerTransport`, `local` and `webrtc` implementations, QR handshake, host/camera roles, reconnect. Test over a phone hotspot without internet.
 6. **Multi-camera fusion** on the host, with per-camera debug views.
 7. **Accuracy pass:** record fixtures from real boards, measure accuracy per segment area (especially treble 20 cluster), tune. Add an ONNX tip-detection model only if classic CV is not good enough.
-8. **Android build:** Capacitor wrapper, Nearby plugin, `NearbyTransport`, transport picker in Setup.
+8. **Android build:** Capacitor wrapper, Nearby plugin, `NearbyTransport`, transport picker in Setup. Set this up for device testing from the start (read the global `android-device-testing` skill first): the debug build uses an `applicationIdSuffix ".debug"` so it installs next to a release build, and screens are reached through a navigation backdoor that exists only in debug builds (an intent extra read in `src/debug`, a no-op twin in `src/release`, never a runtime flag). Capacitor's default template has neither.
 9. Cricket and other games, statistics, history export.
 
 ## Conventions
 
 - TypeScript strict. `board/`, `game/`, `fusion/` and `protocol/` have no DOM, camera or OpenCV dependency, so they run in Vitest without a browser.
 - Free OpenCV `Mat` objects explicitly (`mat.delete()`), also on error paths.
-- All board positions are in millimetres in the board coordinate system (origin at the bull, +y towards 20). Pixels only exist inside `camera/` and `vision/`.
+- All board positions are in millimetres in the board coordinate system (origin at the bull, +y towards 20, +x towards 6; see Board geometry). Pixels only exist inside `camera/` and `vision/`.
 - Every protocol message is a typed, versioned union in `protocol/`. Validate incoming messages; never trust a peer blindly.
 - Vision changes are checked against `tests/fixtures/` with `pnpm test:vision`, which prints hit rate and mean position error in mm.
 - Camera access needs HTTPS. Use `vite --host` with a local certificate (`vite-plugin-mkcert`) to test on real phones.
