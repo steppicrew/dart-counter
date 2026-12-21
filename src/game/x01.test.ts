@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SegmentNumber } from '../board/geometry.ts';
-import { replay, type Dart, type X01Config } from './x01.ts';
+import { correctDart, correctableTurn, replay, threeDartAverage, type Dart, type X01Config } from './x01.ts';
 
 const S = (n: SegmentNumber): Dart => ({ segment: n, multiplier: 1 });
 const D = (n: SegmentNumber): Dart => ({ segment: n, multiplier: 2 });
@@ -167,5 +167,68 @@ describe('a full 501 leg', () => {
     const s = replay(config({ players: ['A'] }), [T(20), T(20), T(20), T(20), T(20), T(20), T(20), T(19), D(12)]);
     expect(s.winner).toBe(0);
     expect(s.turns.map((t) => t.scored)).toEqual([180, 180, 141]);
+  });
+});
+
+describe('averages', () => {
+  const firstPlayer = (s: ReturnType<typeof replay>) => {
+    const p = s.players[0];
+    if (!p) throw new Error('no player');
+    return p;
+  };
+
+  it('is null before the first dart and counts busted darts', () => {
+    const cfg = config({ startScore: 101, players: ['A'] });
+    expect(threeDartAverage(firstPlayer(replay(cfg, [])), 101)).toBeNull();
+    // 60 scored, then a bust: 60 points over 4 darts → 45.0 per three darts.
+    const s = replay(cfg, [T(20), MISS, MISS, T(20)]);
+    expect(s.players[0]?.dartsThrown).toBe(4);
+    expect(threeDartAverage(firstPlayer(s), 101)).toBe(45);
+  });
+});
+
+describe('corrections', () => {
+  const cfg = config({ startScore: 501 });
+
+  it('the correctable turn is the one in progress, or the one just finished', () => {
+    expect(correctableTurn(replay(cfg, []))).toBeNull();
+    expect(correctableTurn(replay(cfg, [S(1), S(1)]))?.firstDart).toBe(0);
+    expect(correctableTurn(replay(cfg, [S(1), S(1), S(1)]))).toMatchObject({ firstDart: 0, player: 0 });
+    expect(correctableTurn(replay(cfg, [S(1), S(1), S(1), S(5)]))).toMatchObject({ firstDart: 3, player: 1 });
+  });
+
+  it('replaces a dart in the turn in progress', () => {
+    expect(correctDart(cfg, [S(1), S(5)], 0, T(20))).toEqual([T(20), S(5)]);
+  });
+
+  it('replaces a dart of the turn that just ended', () => {
+    const fixed = correctDart(cfg, [S(1), S(1), S(1)], 2, T(20));
+    expect(replay(cfg, fixed).players[0]?.remaining).toBe(501 - 62);
+  });
+
+  it('refuses darts of earlier turns', () => {
+    expect(() => correctDart(cfg, [S(1), S(1), S(1), S(5)], 1, T(20))).toThrow(RangeError);
+    expect(() => correctDart(cfg, [S(1)], 1, T(20))).toThrow(RangeError);
+  });
+
+  it('drops the rest of the turn when the correction busts', () => {
+    const c = config({ startScore: 40, players: ['A', 'B'] });
+    const fixed = correctDart(c, [S(1), S(1), S(1)], 0, T(20));
+    expect(fixed).toEqual([T(20)]);
+    const s = replay(c, fixed);
+    expect(s.turns[0]?.bust).toBe(true);
+    expect(s.current).toBe(1);
+  });
+
+  it('drops the rest of the turn when the correction checks out', () => {
+    const c = config({ startScore: 40, players: ['A'] });
+    const fixed = correctDart(c, [S(20), S(10), S(5)], 0, D(20));
+    expect(fixed).toEqual([D(20)]);
+    expect(replay(c, fixed).winner).toBe(0);
+  });
+
+  it('keeps extra fields such as the tap position', () => {
+    const tapped = { ...T(20), xMm: 1, yMm: 103 };
+    expect(correctDart(cfg, [S(1)], 0, tapped)[0]).toBe(tapped);
   });
 });

@@ -22,6 +22,8 @@ export type Dart = Pick<Hit, 'segment' | 'multiplier'>;
 
 export interface Turn {
   player: number;
+  /** Index of this turn's first dart in the dart list. */
+  firstDart: number;
   darts: Dart[];
   /** Points that counted this turn; 0 on a bust. */
   scored: number;
@@ -36,6 +38,8 @@ export interface PlayerState {
   remaining: number;
   /** False until a double-in rule is satisfied. Always true for straight-in. */
   opened: boolean;
+  /** All darts thrown, including busted and not-yet-opened ones (for the average). */
+  dartsThrown: number;
 }
 
 export interface X01State {
@@ -91,6 +95,7 @@ export function replay(config: X01Config, darts: readonly Dart[]): X01State {
     name,
     remaining: config.startScore,
     opened: config.inRule === 'straight',
+    dartsThrown: 0,
   }));
   const turns: Turn[] = [];
   let current = 0;
@@ -105,11 +110,20 @@ export function replay(config: X01Config, darts: readonly Dart[]): X01State {
     if (!player) throw new Error('unreachable: current player out of range');
 
     if (!turn) {
-      turn = { player: current, darts: [], scored: 0, bust: false, checkout: false, remaining: player.remaining };
+      turn = {
+        player: current,
+        firstDart: i,
+        darts: [],
+        scored: 0,
+        bust: false,
+        checkout: false,
+        remaining: player.remaining,
+      };
       turns.push(turn);
       turnStart = { remaining: player.remaining, opened: player.opened };
     }
     turn.darts.push(dart);
+    player.dartsThrown += 1;
 
     if (!player.opened && isDouble(dart)) player.opened = true;
     if (player.opened) {
@@ -145,4 +159,36 @@ export function replay(config: X01Config, darts: readonly Dart[]): X01State {
     dartsInTurn: turn?.darts.length ?? 0,
     winner,
   };
+}
+
+/** Three-dart average, or null before the first dart. */
+export function threeDartAverage(player: PlayerState, startScore: number): number | null {
+  if (player.dartsThrown === 0) return null;
+  return ((startScore - player.remaining) / player.dartsThrown) * 3;
+}
+
+/**
+ * The turn the player can still see and correct: the one in progress, or the one
+ * that just ended if nobody has thrown since. Null before the first dart.
+ */
+export function correctableTurn(state: X01State): Turn | null {
+  return state.turns.at(-1) ?? null;
+}
+
+/**
+ * Replaces one dart of the correctable turn and returns the new dart list.
+ *
+ * A correction can end the turn earlier than before: if the new dart busts or checks
+ * out, the darts after it in that turn were never thrown in this version of events
+ * and are dropped. (Without this they would silently become the next player's darts.)
+ */
+export function correctDart<D extends Dart>(config: X01Config, darts: readonly D[], index: number, dart: D): D[] {
+  const turn = correctableTurn(replay(config, darts));
+  if (!turn || index < turn.firstDart || index >= darts.length) {
+    throw new RangeError(`dart ${index} is not in the last turn`);
+  }
+  const upTo = [...darts.slice(0, index), dart];
+  const ended = replay(config, upTo).turns.at(-1);
+  if (ended && (ended.bust || ended.checkout)) return upTo;
+  return [...upTo, ...darts.slice(index + 1)];
 }
