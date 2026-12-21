@@ -15,8 +15,8 @@ export default defineConfig(({ mode }) => ({
       registerType: 'prompt',
       includeAssets: ['icon.svg', 'apple-touch-icon-180x180.png'],
       manifest: {
-        name: 'Dart Counter',
-        short_name: 'Darts',
+        name: 'Doublecheck',
+        short_name: 'Doublecheck',
         description: 'Scores steel-tip darts with phone cameras. Works offline.',
         theme_color: '#111418',
         background_color: '#111418',

@@ -1,4 +1,6 @@
-# CLAUDE.md: Dart Counter (multi-phone camera scoring)
+# CLAUDE.md: Doublecheck (multi-phone camera scoring)
+
+"Doublecheck" is the working title of the app, used in every user-visible place (manifest, title, store listing). It is a brand name and is not translated. The GitHub repo is still called `dart-counter`.
 
 This is a new project with no code yet. Read this file in full before you write any code, and keep it up to date as decisions change.
 
