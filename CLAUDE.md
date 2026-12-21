@@ -194,6 +194,8 @@ adb -s $P reverse --remove tcp:5173; adb -s $P forward --remove tcp:9333
 - To open a screen directly, use the **dev-only URL parameter** `?screen=setup|play|win` (`src/app/devNav.ts`; `play` and `win` start a demo game). It only works with `pnpm dev`: production builds drop it because `import.meta.env.DEV` is a compile-time `false` there. Check with `grep -l URLSearchParams dist/assets/*.js` (no match = gone). Navigate with `Page.navigate` or `am start`, and add a case to `devNav.ts` for every new screen.
 - Anything outside the page needs the owner, and you must tell them exactly what to tap: "Add to Home screen", the camera permission prompt, Chrome menus, Back, turning the phone.
 - To seed state, write `localStorage` or IndexedDB with `Runtime.evaluate`, then `location.reload()`.
+- **A service worker from a `pnpm preview` run keeps controlling `localhost:5173`** and serves the old build even after you switch to `pnpm dev` on the same port. It shows up as "my change isn't there". Clear it over CDP: `navigator.serviceWorker.getRegistrations()` → `unregister()` on each, `caches.keys()` → `caches.delete()` on each, then reload.
+- The running game is in IndexedDB (`keyval-store` / `keyval`, key `doublecheck.game`). Each tapped dart has `xMm`/`yMm`, so you can read tap accuracy from the phone instead of asking the owner.
 
 **Capacitor phase (milestone 8):** debug build `applicationIdSuffix ".debug"`, label `[D] Doublecheck` via a `src/debug` manifest overlay, the orange/blue debug icon from `assets/brand/android/`. The first install is the owner tapping an APK in `Download/`; later updates use `adb install -r`. Never uninstall the debug app; use `pm clear` instead. Inspect the WebView via `webview_devtools_remote_<pid>`.
 
