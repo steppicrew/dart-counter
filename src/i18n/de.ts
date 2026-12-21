@@ -1,6 +1,6 @@
 import type { Messages } from './en.ts';
 
-// German addresses the reader as "Sie" (or uses infinitives: "Tippen, um …").
+// German addresses the reader as "du", never "Sie".
 
 export const de: Messages = {
   app: {
