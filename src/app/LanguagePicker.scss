@@ -1,0 +1,17 @@
+@use 'vars' as vars;
+
+.language-picker {
+  display: inline-flex;
+  gap: vars.$space;
+  align-items: center;
+  color: vars.$color-text-muted;
+
+  select {
+    font: inherit;
+    color: vars.$color-text;
+    background: vars.$color-surface;
+    border: 1px solid vars.$color-text-muted;
+    border-radius: vars.$space * 0.5;
+    padding: vars.$space * 0.5 vars.$space;
+  }
+}

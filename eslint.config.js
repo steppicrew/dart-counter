@@ -24,6 +24,19 @@ export default defineConfig([
     },
     rules: {
       '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],
+      // UI text goes through t() so it can be translated. Brand names use a constant.
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'JSXText[value=/\\p{L}/u]',
+          message: 'Untranslated UI text: use t() from react-i18next.',
+        },
+        {
+          selector:
+            'JSXAttribute[name.name=/^(aria-label|title|alt|placeholder)$/] > Literal[value=/\\p{L}/u]',
+          message: 'Untranslated UI text: use t() from react-i18next.',
+        },
+      ],
     },
   },
 ]);
