@@ -133,9 +133,16 @@ Messages are small JSON (a few hundred bytes per throw), with a `v` protocol ver
 - Use the Screen Wake Lock API to keep camera phones awake, and show a warning if it is unavailable.
 - Camera stops when the PWA goes to background. Detect this and show "camera paused" on the host.
 
+## Testing without an iPhone or a dart board
+
+The owner has an Android phone, but **no iPhone and no dart board**. Plan for that:
+
+- **iPhone:** only friends can test, so iPhone checks are rare and batched at milestone ends. Until then, use Playwright's WebKit engine for layout and logic (it does not cover the camera, PWA install or iOS Safari quirks), and stick to well-supported APIs with feature detection. A **Diagnostics screen** lists what the device supports (camera constraints and capabilities, `BarcodeDetector`, Wake Lock, WebRTC ICE candidate types, standalone mode, storage) with a "copy report" button, so a friend can send one block of text instead of describing what they saw. iPhone testers need the app on a public HTTPS URL (static hosting), not a LAN dev server.
+- **No board:** milestones 1, 2, 5 and the game logic need no board. For vision work (3, 4, 6), generate **synthetic fixtures**: render the board from `board/geometry.ts`, add dart images at known positions, warp it with known camera homographies, and add blur, noise, lighting changes and shadows. This gives exact ground truth, so `pnpm test:vision` can measure error in mm. A printed full-size board (paper, 451 mm) on a wall is the cheap step towards real images. Real-board fixtures (from a bought board or a friend's) are still needed before milestone 7.
+
 ## Milestones
 
-1. **Skeleton:** Vite + React + TS PWA, installable and offline on Android and iPhone. `board/` geometry and `scoreAt()` with tests. `game/` X01 with tests.
+1. **Skeleton:** Vite + React + TS PWA, installable and offline on Android (iPhone checked by friends later). `board/` geometry and `scoreAt()` with tests. `game/` X01 with tests.
 2. **Manual scoring:** tap the board to enter darts. Already a usable scoreboard.
 3. **Single camera, photo mode:** calibrate by tapping, then "take photo after each throw", detect the new dart by diffing against the previous photo, score it, tap to correct.
 4. **Single camera, live mode:** continuous frames, motion-settle detection, takeout detection.
@@ -152,7 +159,7 @@ Messages are small JSON (a few hundred bytes per throw), with a `v` protocol ver
 - All board positions are in millimetres in the board coordinate system (origin at the bull, +y towards 20, +x towards 6; see Board geometry). Pixels only exist inside `camera/` and `vision/`.
 - Every protocol message is a typed, versioned union in `protocol/`. Validate incoming messages; never trust a peer blindly.
 - Vision changes are checked against `tests/fixtures/` with `pnpm test:vision`, which prints hit rate and mean position error in mm.
-- Camera access needs HTTPS. Use `vite --host` with a local certificate (`vite-plugin-mkcert`) to test on real phones.
-- Test on at least one real Android phone and one real iPhone before calling a milestone done.
+- Camera access needs a secure context. On the owner's Android phone use `adb reverse tcp:5173 tcp:5173` and open `http://localhost:5173` (localhost counts as secure, no certificate needed). Other phones on the LAN use `pnpm dev:https` (self-signed via `@vitejs/plugin-basic-ssl`; accept the warning once). A locally trusted CA such as mkcert does not help here, because every phone would need the CA installed.
+- Test on the owner's Android phone before calling a milestone done. iPhone testing is batched (see below).
 - No analytics and no runtime network requests other than peer connections and loading the app.
 - Commit small, with clear messages. Keep this file updated when an architecture decision changes.
