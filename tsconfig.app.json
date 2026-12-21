@@ -5,7 +5,7 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable", "WebWorker"],
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "types": ["vite/client"],
+    "types": ["vite/client", "vite-plugin-pwa/react"],
     "jsx": "react-jsx",
     "noEmit": true,
     "verbatimModuleSyntax": true,
