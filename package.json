@@ -20,6 +20,7 @@
   "dependencies": {
     "clsx": "^2.1.1",
     "i18next": "^27.2.15",
+    "idb-keyval": "^6.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-i18next": "^18.0.4",
