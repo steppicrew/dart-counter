@@ -173,6 +173,17 @@ The owner has an Android phone, but **no iPhone and no dart board**. Plan for th
 8. **Android build:** Capacitor wrapper, Nearby plugin, `NearbyTransport`, transport picker in Setup. Set this up for device testing from the start (read the global `android-device-testing` skill first): the debug build uses an `applicationIdSuffix ".debug"` so it installs next to a release build, and screens are reached through a navigation backdoor that exists only in debug builds (an intent extra read in `src/debug`, a no-op twin in `src/release`, never a runtime flag). Capacitor's default template has neither.
 9. Cricket and other games, statistics, history export.
 
+## Languages (i18n)
+
+German and English, via i18next + react-i18next, both bundled (offline, no loading step).
+
+- `src/i18n/en.ts` is the source: add every new key there first. `de.ts` is typed as `Messages` (same shape as English), so a missing or extra key fails `tsc`; `messages.test.ts` also catches empty strings and `{{placeholders}}` that differ between languages. `t('…')` keys are type-checked.
+- All UI text goes through `t()`. ESLint rejects letters in JSX text and in `aria-label`/`title`/`alt`/`placeholder` literals. The app name is the `APP_NAME` constant, never translated; language names in the picker are shown in their own language.
+- German addresses the reader as **"Sie"** (or uses an infinitive: "Tippen, um …"), never "du".
+- Starting language: the stored choice, else the first supported browser language by base code (`de-AT` → de), else English. The choice lives in `localStorage` (not IndexedDB) because it must be known before the first render.
+- A third language: add it to `LANGUAGES` in `languages.ts`, add `<code>.ts` typed as `Messages`, and register it in `resources` in `i18n.ts`. Languages with plural categories other than one/other (e.g. Polish) will need the `Messages` type loosened for `_few`/`_many` keys.
+- Store listing text and feature graphics exist in both languages too (`scripts/brand.ts`).
+
 ## Conventions
 
 - TypeScript strict. `board/`, `game/`, `fusion/` and `protocol/` have no DOM, camera or OpenCV dependency, so they run in Vitest without a browser.
