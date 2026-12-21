@@ -1,0 +1,11 @@
+// Single source of design tokens. Use with `@use 'vars' as vars;`.
+
+$color-bg: #111418;
+$color-surface: #1c2128;
+$color-text: #e8eaed;
+$color-text-muted: #9aa0a6;
+$color-accent: #4caf50;
+$color-danger: #e53935;
+
+$font-stack: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+$space: 8px;
