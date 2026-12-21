@@ -29,7 +29,7 @@ Run `pnpm lint`, `pnpm test` and `pnpm build` before every commit. TypeScript st
 An app that watches a steel-tip dart board with one or more phone cameras and scores each dart automatically.
 
 - **Main product: a PWA** that runs on Android (Chrome) and iPhone (Safari, "Add to Home Screen").
-- **Multi-camera:** two or more phones look at the board from different angles (ideally about 90° apart). Each phone detects darts in its own view and sends only the result to one **host** phone, which combines the views and keeps score.
+- **Multi-camera:** any number of phones look at the board from different angles. **Three is the target setup** (about 120° apart around the board), two (about 90° apart) the minimum, and one still works in photo mode. More than three is allowed but gains little. Each phone detects darts in its own view and sends only the result to one **host** phone, which combines the views and keeps score.
 - **Works without internet:** phones connect peer-to-peer over local Wi-Fi or a phone hotspot (WebRTC, QR-code handshake, no server).
 - **Android-only option:** a thin native Android build (Capacitor) that can also connect phones via **Google Nearby Connections**, for setups with no Wi-Fi and no hotspot.
 - **Single-camera fallback:** one phone, "take a photo after each throw" mode.
@@ -107,8 +107,11 @@ tests/fixtures/ Recorded frames per camera + labelled dart positions
 ### Fusion on the host
 
 - Phones do not need synced clocks. The host groups reports by **its own arrival time**: reports that arrive within a short window (around 1.5 s) form one throw. A report's `tMs` is the camera's local clock. Use it only to order reports from that same camera, never to compare across cameras.
-- Combine positions weighted by confidence. If one camera reports occlusion or low confidence, trust the other. If they disagree across a segment or ring boundary, prefer the camera with the better view angle of that area, and flag the throw for one-tap correction.
-- Later improvement: intersect the dart axis lines from two cameras instead of using tips only.
+- Nothing in fusion, transport or the protocol may assume a fixed camera count. Write the code for N cameras and test it with 1, 2, 3 and 4.
+- Combine positions weighted by confidence. Drop or down-weight cameras that report occlusion or low confidence.
+- With **three or more** cameras, decide the scoring field by a weighted vote, so one camera that is blocked or misdetecting is outvoted. With **two**, a disagreement across a segment or ring boundary cannot be resolved that way: prefer the camera with the better view angle of that area, and flag the throw for one-tap correction.
+- Each camera sees the board at an angle, so a dart's shaft hides the board for one camera but not for the others. Darts already in the board hide later ones the same way. More cameras mostly help with this, and with darts landing next to each other in the treble 20.
+- Later improvement: intersect the dart axis lines from two or more cameras instead of using tips only.
 - The user can always tap the board image to correct a dart. Corrections are saved as training data.
 
 ### Transport layer
