@@ -18,6 +18,7 @@ pnpm preview             # serve dist/; the service worker only runs here, not i
 pnpm lint
 pnpm test                # vitest, all pure-TS tests
 pnpm vitest run src/board/geometry.test.ts -t "radial wires"   # one file / one test name
+pnpm brand               # regenerate icons + store graphics (needs Inkscape and the Fira Sans font)
 ```
 
 Run `pnpm lint`, `pnpm test` and `pnpm build` before every commit. TypeScript stays on 6.0 until typescript-eslint supports 7. New dependencies with install scripts must be approved or denied in `pnpm-workspace.yaml` (`allowBuilds`), or `pnpm add` fails.

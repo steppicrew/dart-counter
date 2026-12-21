@@ -14,7 +14,8 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "brand": "node scripts/brand.ts"
   },
   "dependencies": {
     "clsx": "^2.1.1",

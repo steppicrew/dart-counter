@@ -13,7 +13,7 @@ export default defineConfig(({ mode }) => ({
     VitePWA({
       // 'prompt', not 'autoUpdate': an automatic reload mid-game would lose the score.
       registerType: 'prompt',
-      includeAssets: ['icon.svg', 'apple-touch-icon-180x180.png'],
+      includeAssets: ['icon.svg', 'favicon-32x32.png', 'apple-touch-icon-180x180.png'],
       manifest: {
         name: 'Doublecheck',
         short_name: 'Doublecheck',
