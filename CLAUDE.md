@@ -170,6 +170,7 @@ Read the global `android-device-testing` skill first. The same lessons are writt
 - Ports: this project uses `adb reverse` **5173** and CDP forward **9333**. `shotsnap` uses 5174 and 9334.
 - An emulator (`emulator-5554`) is often attached and belongs to neither. Always pass `-s <phone serial>`.
 - Never run `adb kill-server`: it drops every other session's forwards.
+- **If `adb devices` lists no phone but `lsusb` shows the Xiaomi**, another session's adb server has claimed the USB device. Only one server can own it. On 2026-12-21 that was a server on port 5038, started by the `beercounter` session. Find it with `ps -eo pid,args | grep "adb -L"`, then add `-P <port>` to every command below. Don't kill it.
 
 **PWA phase (until the Capacitor build, milestone 8):**
 
@@ -178,13 +179,14 @@ P=<phone serial>                       # from `adb devices -l`
 pnpm build && pnpm preview --port 5173 # or `pnpm dev` for hot reload (no service worker)
 adb -s $P reverse tcp:5173 tcp:5173    # http://localhost:5173 on the phone is a secure context
 adb -s $P shell am start -a android.intent.action.VIEW -d http://localhost:5173/ com.android.chrome
-adb -s $P forward tcp:9333 localabstract:chrome_devtools_remote
+adb -s $P forward tcp:9333 localabstract:chrome_devtools_remote_$(adb -s $P shell pidof com.android.chrome)
 curl -s localhost:9333/json            # Chrome's tabs, each with a webSocketDebuggerUrl
 adb -s $P exec-out screencap -p > shot.png
 # when done:
 adb -s $P reverse --remove tcp:5173; adb -s $P forward --remove tcp:9333
 ```
 
+- On this phone the generic `chrome_devtools_remote` socket accepts the forward, but HTTP requests to it hang. Use the PID-specific socket shown above, and forward it again after Chrome restarts. Chrome has the owner's own tabs open, so attach only to the tab whose URL is `http://localhost:5173/`.
 - Drive and inspect the page over **CDP** from a small Node 22 script (global `WebSocket`): `Runtime.evaluate` with `returnByValue: true` for state and console checks, `Page.captureScreenshot` for the page only, and `Input.dispatchTouchEvent` for taps inside the page. CDP input goes through Chrome, not Android's input system, so the injection block doesn't apply.
 - To open a screen directly, use a **dev-only URL parameter** (`?screen=<name>`, read only under `import.meta.env.DEV`, so production builds drop it). Navigate with `Page.navigate` or `am start`. Add it as soon as there are screens (milestone 2).
 - Anything outside the page needs the owner, and you must tell them exactly what to tap: "Add to Home screen", the camera permission prompt, Chrome menus, Back, turning the phone.
