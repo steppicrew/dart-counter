@@ -34,6 +34,7 @@ export const de: Messages = {
     turnScore: '{{points}} Punkte',
     bust: 'Überworfen!',
     checkout: 'Checkout!',
+    checkoutRoute: '{{name}} kann checken: {{route}}',
     correctHint: 'Tippe auf die Scheibe, um Dart {{n}} zu korrigieren',
     correctDart: 'Dart {{n}} korrigieren',
     miss: 'Daneben',

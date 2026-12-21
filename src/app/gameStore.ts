@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import { correctDart, replay, type Dart, type InRule, type OutRule, type X01Config, type X01State } from '../game/x01.ts';
+import { suggestCheckout } from '../game/checkout.ts';
+import { correctDart, DARTS_PER_TURN, replay, type Dart, type InRule, type OutRule, type X01Config, type X01State } from '../game/x01.ts';
 import { idbStorage } from '../storage/kv.ts';
 
 /** A dart as entered: the score plus, when tapped on the board, where it landed. */
@@ -26,6 +27,8 @@ interface Persisted {
 interface GameStore extends Persisted {
   /** Derived from config + darts by replay(); never persisted. */
   game: X01State | null;
+  /** Derived: a finishing route for the player at the oche, if there is one. */
+  checkout: Dart[] | null;
   /** False until the saved game has been read from IndexedDB. */
   hydrated: boolean;
   setSetup: (patch: Partial<SetupDraft>) => void;
@@ -44,8 +47,15 @@ export const DEFAULT_SETUP: SetupDraft = {
   outRule: 'double',
 };
 
-function derive(config: X01Config | null, darts: ThrownDart[]): X01State | null {
-  return config ? replay(config, darts) : null;
+function derive(config: X01Config | null, darts: ThrownDart[]): { game: X01State | null; checkout: Dart[] | null } {
+  if (!config) return { game: null, checkout: null };
+  const game = replay(config, darts);
+  const player = game.players[game.current];
+  const checkout =
+    game.winner === null && player?.opened
+      ? suggestCheckout(player.remaining, DARTS_PER_TURN - game.dartsInTurn, config.outRule)
+      : null;
+  return { game, checkout };
 }
 
 export const useGameStore = create<GameStore>()(
@@ -53,7 +63,7 @@ export const useGameStore = create<GameStore>()(
     (set, get) => {
       /** Every change to the dart list goes through here, so `game` never goes stale. */
       const setDarts = (darts: ThrownDart[]) => {
-        set({ darts, game: derive(get().config, darts) });
+        set({ darts, ...derive(get().config, darts) });
       };
 
       return {
@@ -61,13 +71,14 @@ export const useGameStore = create<GameStore>()(
         darts: [],
         setup: DEFAULT_SETUP,
         game: null,
+        checkout: null,
         hydrated: false,
 
         setSetup: (patch) => {
           set({ setup: { ...get().setup, ...patch } });
         },
         start: (config) => {
-          set({ config, darts: [], game: derive(config, []) });
+          set({ config, darts: [], ...derive(config, []) });
         },
         throwDart: (dart) => {
           const { game, darts } = get();
@@ -87,7 +98,7 @@ export const useGameStore = create<GameStore>()(
           if (config) get().start(config);
         },
         quit: () => {
-          set({ config: null, darts: [], game: null });
+          set({ config: null, darts: [], game: null, checkout: null });
         },
       };
     },
@@ -99,10 +110,10 @@ export const useGameStore = create<GameStore>()(
       onRehydrateStorage: () => () => {
         const { config, darts } = useGameStore.getState();
         try {
-          useGameStore.setState({ game: derive(config, darts), hydrated: true });
+          useGameStore.setState({ ...derive(config, darts), hydrated: true });
         } catch {
           // A saved game this version can't replay: drop it rather than crash on start.
-          useGameStore.setState({ config: null, darts: [], game: null, hydrated: true });
+          useGameStore.setState({ config: null, darts: [], game: null, checkout: null, hydrated: true });
         }
       },
     },

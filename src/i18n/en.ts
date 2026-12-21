@@ -34,6 +34,7 @@ export const en = {
     turnScore: '{{points}} points',
     bust: 'Bust!',
     checkout: 'Checkout!',
+    checkoutRoute: '{{name}} can finish: {{route}}',
     correctHint: 'Tap the board to correct dart {{n}}',
     correctDart: 'Correct dart {{n}}',
     miss: 'Miss',
