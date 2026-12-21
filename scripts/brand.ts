@@ -11,7 +11,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { RADII, SEGMENT_ANGLE_DEG, SEGMENTS } from '../src/board/geometry.ts';
+import { ringSectors } from '../src/board/drawing.ts';
+import { RADII } from '../src/board/geometry.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -32,24 +33,9 @@ const C = {
 
 const f = (n: number) => Number(n.toFixed(2));
 
-/** Point at radius r and clockwise angle deg from the top, in SVG coordinates (y down). */
-function pt(cx: number, cy: number, r: number, deg: number): string {
-  const rad = (deg * Math.PI) / 180;
-  return `${f(cx + r * Math.sin(rad))} ${f(cy - r * Math.cos(rad))}`;
-}
-
-function sector(cx: number, cy: number, ri: number, ro: number, a0: number, a1: number): string {
-  return (
-    `M${pt(cx, cy, ro, a0)} A${f(ro)} ${f(ro)} 0 0 1 ${pt(cx, cy, ro, a1)} ` +
-    `L${pt(cx, cy, ri, a1)} A${f(ri)} ${f(ri)} 0 0 0 ${pt(cx, cy, ri, a0)} Z`
-  );
-}
-
 /** A ring of the 20 segments, coloured alternately starting with the 20. */
 function ring(cx: number, cy: number, ri: number, ro: number, colors: [string, string], wire: string, wireW: number) {
-  return SEGMENTS.map((_, i) => {
-    const mid = i * SEGMENT_ANGLE_DEG;
-    const d = sector(cx, cy, ri, ro, mid - SEGMENT_ANGLE_DEG / 2, mid + SEGMENT_ANGLE_DEG / 2);
+  return ringSectors(cx, cy, ri, ro).map((d, i) => {
     const fill = colors[i % 2] ?? colors[0];
     return `<path d="${d}" fill="${fill}" stroke="${wire}" stroke-width="${f(wireW)}" stroke-linejoin="round"/>`;
   }).join('\n    ');
