@@ -210,7 +210,7 @@ German and English, via i18next + react-i18next, both bundled (offline, no loadi
 
 - `src/i18n/en.ts` is the source: add every new key there first. `de.ts` is typed as `Messages` (same shape as English), so a missing or extra key fails `tsc`; `messages.test.ts` also catches empty strings and `{{placeholders}}` that differ between languages. `t('…')` keys are type-checked.
 - All UI text goes through `t()`. ESLint rejects letters in JSX text and in `aria-label`/`title`/`alt`/`placeholder` literals. The app name is the `APP_NAME` constant, never translated; language names in the picker are shown in their own language.
-- German addresses the reader as **"Sie"** (or uses an infinitive: "Tippen, um …"), never "du".
+- German addresses the reader as **"du"** (casual, like the game: "Wirf deinen ersten Dart"), never "Sie". Capitalise "du"/"dein" only at the start of a sentence.
 - Starting language: the stored choice, else the first supported browser language by base code (`de-AT` → de), else English. The choice lives in `localStorage` (not IndexedDB) because it must be known before the first render.
 - A third language: add it to `LANGUAGES` in `languages.ts`, add `<code>.ts` typed as `Messages`, and register it in `resources` in `i18n.ts`. Languages with plural categories other than one/other (e.g. Polish) will need the `Messages` type loosened for `_few`/`_many` keys.
 - Store listing text and feature graphics exist in both languages too (`scripts/brand.ts`).
