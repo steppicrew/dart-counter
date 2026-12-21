@@ -191,6 +191,9 @@ importers:
       i18next:
         specifier: ^27.2.15
         version: 27.2.15(typescript@6.0.3)
+      idb-keyval:
+        specifier: ^6.3.0
+        version: 6.3.0
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -1842,6 +1845,9 @@ packages:
     peerDependenciesMeta:
       typescript:
         optional: true
+
+  idb-keyval@6.3.0:
+    resolution: {integrity: sha512-um+2dgAWmYsu615EXpWVwSmapJhON0G43t3Ka/EVaohzPQXSMqKEqeDK/oIW3Ow+BXaF2PvSc+oBTFp793A5Ow==}
 
   idb@7.1.1:
     resolution: {integrity: sha512-gchesWBzyvGHRO9W8tzUWFDycow5gwjvFKfyV9FF32Y7F50yZMp7mP+T2mJIWFx49zicqyC4uefHM17o6xKIVQ==}
@@ -4479,6 +4485,8 @@ snapshots:
   i18next@27.2.15(typescript@6.0.3):
     optionalDependencies:
       typescript: 6.0.3
+
+  idb-keyval@6.3.0: {}
 
   idb@7.1.1: {}
 

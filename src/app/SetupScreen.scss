@@ -1,0 +1,83 @@
+@use 'vars' as vars;
+
+.setup {
+  display: flex;
+  flex-direction: column;
+  gap: vars.$space * 2;
+  max-width: 32rem;
+  margin: 0 auto;
+  padding: vars.$space * 2;
+
+  h1,
+  h2 {
+    margin: 0;
+  }
+
+  fieldset {
+    display: flex;
+    flex-direction: column;
+    gap: vars.$space;
+    margin: 0;
+    padding: 0;
+    border: none;
+  }
+
+  legend {
+    margin-bottom: vars.$space;
+    color: vars.$color-text-muted;
+  }
+}
+
+.setup-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: vars.$space;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.setup-tagline {
+  margin: 0;
+  color: vars.$color-text-muted;
+}
+
+.setup-player {
+  display: flex;
+  gap: vars.$space;
+
+  input {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.choice-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: vars.$space;
+}
+
+.choice {
+  input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  span {
+    display: inline-block;
+    padding: vars.$space vars.$space * 2;
+    border: 1px solid vars.$color-border;
+    border-radius: vars.$space;
+    background: vars.$color-surface;
+  }
+
+  input:checked + span {
+    border-color: vars.$color-accent;
+    background: vars.$color-accent-bg;
+  }
+
+  input:focus-visible + span {
+    outline: 2px solid vars.$color-text;
+  }
+}

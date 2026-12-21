@@ -1,0 +1,142 @@
+@use 'vars' as vars;
+
+.play {
+  display: flex;
+  flex-direction: column;
+  gap: vars.$space;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: vars.$space;
+}
+
+.scoreboard {
+  display: flex;
+  flex-direction: column;
+  gap: vars.$space * 0.5;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.scoreboard-row {
+  display: flex;
+  gap: vars.$space;
+  align-items: baseline;
+  padding: vars.$space * 0.5 vars.$space;
+  border-left: 4px solid transparent;
+  border-radius: vars.$space * 0.5;
+  background: vars.$color-surface;
+
+  &.is-current {
+    border-left-color: vars.$color-accent;
+    background: vars.$color-highlight;
+  }
+}
+
+.scoreboard-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scoreboard-avg {
+  color: vars.$color-text-muted;
+  font-size: 0.875rem;
+}
+
+.scoreboard-remaining {
+  min-width: 3ch;
+  font-size: 1.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.turn-header {
+  display: flex;
+  gap: vars.$space;
+  justify-content: space-between;
+  color: vars.$color-text-muted;
+}
+
+.turn-bust {
+  color: vars.$color-danger;
+}
+
+.turn-checkout {
+  color: vars.$color-accent;
+}
+
+.turn-darts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: vars.$space;
+  margin-top: vars.$space * 0.5;
+}
+
+.turn-dart {
+  min-height: 44px;
+  font-size: 1.25rem;
+  font-weight: 700;
+
+  &.is-empty {
+    border: 1px dashed vars.$color-border;
+    border-radius: vars.$space;
+  }
+
+  &.is-selected {
+    border-color: vars.$marker;
+    outline: 2px solid vars.$marker;
+  }
+}
+
+.turn-hint {
+  min-height: 1.5em;
+  margin: vars.$space * 0.5 0 0;
+  color: vars.$color-text-muted;
+  font-size: 0.875rem;
+}
+
+.play-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: vars.$space;
+
+  .danger {
+    border-color: vars.$color-danger;
+    color: vars.$color-danger;
+  }
+}
+
+.win-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: vars.$space * 2;
+  background: rgba(0, 0, 0, 0.7);
+}
+
+.win-card {
+  display: flex;
+  flex-direction: column;
+  gap: vars.$space;
+  width: min(100%, 22rem);
+  padding: vars.$space * 3;
+  border-radius: vars.$space * 2;
+  background: vars.$color-surface;
+  text-align: center;
+
+  h2,
+  p {
+    margin: 0;
+  }
+
+  p {
+    margin-bottom: vars.$space;
+    color: vars.$color-text-muted;
+  }
+}

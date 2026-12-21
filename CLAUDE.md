@@ -191,7 +191,7 @@ adb -s $P reverse --remove tcp:5173; adb -s $P forward --remove tcp:9333
 
 - On this phone the generic `chrome_devtools_remote` socket accepts the forward, but HTTP requests to it hang. Use the PID-specific socket shown above, and forward it again after Chrome restarts. Chrome has the owner's own tabs open, so attach only to the tab whose URL is `http://localhost:5173/`.
 - Drive and inspect the page over **CDP** from a small Node 22 script (global `WebSocket`): `Runtime.evaluate` with `returnByValue: true` for state and console checks, `Page.captureScreenshot` for the page only, and `Input.dispatchTouchEvent` for taps inside the page. CDP input goes through Chrome, not Android's input system, so the injection block doesn't apply.
-- To open a screen directly, use a **dev-only URL parameter** (`?screen=<name>`, read only under `import.meta.env.DEV`, so production builds drop it). Navigate with `Page.navigate` or `am start`. Add it as soon as there are screens (milestone 2).
+- To open a screen directly, use the **dev-only URL parameter** `?screen=setup|play|win` (`src/app/devNav.ts`; `play` and `win` start a demo game). It only works with `pnpm dev`: production builds drop it because `import.meta.env.DEV` is a compile-time `false` there. Check with `grep -l URLSearchParams dist/assets/*.js` (no match = gone). Navigate with `Page.navigate` or `am start`, and add a case to `devNav.ts` for every new screen.
 - Anything outside the page needs the owner, and you must tell them exactly what to tap: "Add to Home screen", the camera permission prompt, Chrome menus, Back, turning the phone.
 - To seed state, write `localStorage` or IndexedDB with `Runtime.evaluate`, then `location.reload()`.
 
@@ -216,6 +216,7 @@ German and English, via i18next + react-i18next, both bundled (offline, no loadi
 - `src/i18n/en.ts` is the source: add every new key there first. `de.ts` is typed as `Messages` (same shape as English), so a missing or extra key fails `tsc`; `messages.test.ts` also catches empty strings and `{{placeholders}}` that differ between languages. `t('…')` keys are type-checked.
 - All UI text goes through `t()`. ESLint rejects letters in JSX text and in `aria-label`/`title`/`alt`/`placeholder` literals. The app name is the `APP_NAME` constant, never translated; language names in the picker are shown in their own language.
 - German addresses the reader as **"du"** (casual, like the game: "Wirf deinen ersten Dart"), never "Sie". Capitalise "du"/"dein" only at the start of a sentence.
+- Plurals use i18next's `_one`/`_other` keys with a `count` option, as in `win.stats_one`. Never build plurals by hand.
 - Starting language: the stored choice, else the first supported browser language by base code (`de-AT` → de), else English. The choice lives in `localStorage` (not IndexedDB) because it must be known before the first render.
 - A third language: add it to `LANGUAGES` in `languages.ts`, add `<code>.ts` typed as `Messages`, and register it in `resources` in `i18n.ts`. Languages with plural categories other than one/other (e.g. Polish) will need the `Messages` type loosened for `_few`/`_many` keys.
 - Store listing text and feature graphics exist in both languages too (`scripts/brand.ts`).

@@ -5,7 +5,21 @@ $color-surface: #1c2128;
 $color-text: #e8eaed;
 $color-text-muted: #9aa0a6;
 $color-accent: #4caf50;
+// White text on $color-accent is only ~2.8:1; buttons use this darker shade (5:1).
+$color-accent-strong: #2e7d32;
 $color-danger: #e53935;
+$color-border: #3a424d;
+$color-accent-bg: #1f3a24;
+$color-highlight: #263040;
 
 $font-stack: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 $space: 8px;
+
+// Board colours (the real board, not UI semantics).
+$board-red: #d32f2f;
+$board-green: #2e7d32;
+$board-black: #1b1b1b;
+$board-cream: #efe3c8;
+$board-wire: #8a8a8a;
+$board-surround: #0b0b0b;
+$marker: #ffd600;

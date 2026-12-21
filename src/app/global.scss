@@ -15,6 +15,46 @@ body {
     env(safe-area-inset-left);
 }
 
-.app {
-  padding: vars.$space * 2;
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+input {
+  padding: vars.$space;
+  border: 1px solid vars.$color-border;
+  border-radius: vars.$space * 0.5;
+  background: vars.$color-surface;
+}
+
+button {
+  min-height: 44px; // touch target
+  padding: vars.$space vars.$space * 2;
+  border: 1px solid vars.$color-border;
+  border-radius: vars.$space;
+  background: vars.$color-surface;
+  cursor: pointer;
+
+  &.primary {
+    border-color: vars.$color-accent-strong;
+    background: vars.$color-accent-strong;
+    color: #fff;
+    font-weight: 700;
+  }
+
+  &.secondary {
+    align-self: flex-start;
+  }
+
+  &.icon-button {
+    min-width: 44px;
+    padding: 0;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
 }

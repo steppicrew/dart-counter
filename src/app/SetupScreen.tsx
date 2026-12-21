@@ -1,0 +1,133 @@
+import { useTranslation } from 'react-i18next';
+import type { InRule, OutRule } from '../game/x01.ts';
+import { useGameStore } from './gameStore.ts';
+import { LanguagePicker } from './LanguagePicker.tsx';
+import { APP_NAME } from '../i18n/i18n.ts';
+import './SetupScreen.scss';
+
+const START_SCORES = [301, 501, 701] as const;
+const IN_RULES: InRule[] = ['straight', 'double'];
+const OUT_RULES: OutRule[] = ['double', 'straight', 'master'];
+const MAX_PLAYERS = 8;
+
+export function SetupScreen() {
+  const { t } = useTranslation();
+  const setup = useGameStore((s) => s.setup);
+  const setSetup = useGameStore((s) => s.setSetup);
+  const start = useGameStore((s) => s.start);
+
+  const playerName = (name: string, i: number) => name.trim() || t('setup.playerN', { n: i + 1 });
+
+  const setPlayer = (i: number, name: string) => {
+    setSetup({ players: setup.players.map((p, j) => (j === i ? name : p)) });
+  };
+
+  return (
+    <main className="setup">
+      <header className="setup-header">
+        <h1>{APP_NAME}</h1>
+        <LanguagePicker />
+      </header>
+      <p className="setup-tagline">{t('app.tagline')}</p>
+
+      <h2>{t('setup.title')}</h2>
+
+      <fieldset>
+        <legend>{t('setup.players')}</legend>
+        {setup.players.map((name, i) => (
+          <div className="setup-player" key={i}>
+            <input
+              value={name}
+              placeholder={t('setup.playerN', { n: i + 1 })}
+              enterKeyHint="next"
+              autoComplete="off"
+              onChange={(e) => {
+                setPlayer(i, e.target.value);
+              }}
+            />
+            {setup.players.length > 1 && (
+              <button
+                type="button"
+                className="icon-button"
+                aria-label={t('setup.removePlayer', { name: playerName(name, i) })}
+                onClick={() => {
+                  setSetup({ players: setup.players.filter((_, j) => j !== i) });
+                }}
+              >
+                ✕
+              </button>
+            )}
+          </div>
+        ))}
+        {setup.players.length < MAX_PLAYERS && (
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              setSetup({ players: [...setup.players, ''] });
+            }}
+          >
+            {t('setup.addPlayer')}
+          </button>
+        )}
+      </fieldset>
+
+      <fieldset>
+        <legend>{t('setup.startScore')}</legend>
+        <div className="choice-row">
+          {START_SCORES.map((score) => (
+            <Choice key={score} name="start" checked={setup.startScore === score} onChange={() => { setSetup({ startScore: score }); }}>
+              {score}
+            </Choice>
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>{t('setup.inRule')}</legend>
+        <div className="choice-row">
+          {IN_RULES.map((rule) => (
+            <Choice key={rule} name="in" checked={setup.inRule === rule} onChange={() => { setSetup({ inRule: rule }); }}>
+              {t(`setup.in.${rule}`)}
+            </Choice>
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>{t('setup.outRule')}</legend>
+        <div className="choice-row">
+          {OUT_RULES.map((rule) => (
+            <Choice key={rule} name="out" checked={setup.outRule === rule} onChange={() => { setSetup({ outRule: rule }); }}>
+              {t(`setup.out.${rule}`)}
+            </Choice>
+          ))}
+        </div>
+      </fieldset>
+
+      <button
+        type="button"
+        className="primary"
+        onClick={() => {
+          start({
+            players: setup.players.map(playerName),
+            startScore: setup.startScore,
+            inRule: setup.inRule,
+            outRule: setup.outRule,
+          });
+        }}
+      >
+        {t('setup.start')}
+      </button>
+    </main>
+  );
+}
+
+function Choice({ name, checked, onChange, children }: { name: string; checked: boolean; onChange: () => void; children: React.ReactNode }) {
+  return (
+    <label className="choice">
+      <input type="radio" name={name} checked={checked} onChange={onChange} />
+      <span>{children}</span>
+    </label>
+  );
+}
