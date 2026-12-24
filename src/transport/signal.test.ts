@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+import { parseMessage } from '../protocol/messages.ts';
+import { decodeSignal, encodeSignal, joinUrl, readSdp, signalIn, writeSdp, type Signal } from './signal.ts';
+
+const signal: Signal = {
+  kind: 'offer',
+  id: 'k3x9',
+  ufrag: 'aB+/',
+  pwd: 'x7Gh+/kL0123456789abcdef',
+  fingerprint: '0f'.repeat(32),
+  hosts: [
+    { address: '192.168.43.1', port: 50123 },
+    { address: 'fe80::1', port: 50124 },
+    { address: '0b6c2c2e-7a5e-4d3f-9d0e-0123456789ab.local', port: 50125 },
+  ],
+};
+
+describe('signal', () => {
+  it('survives the QR code and the session description', () => {
+    expect(decodeSignal(encodeSignal(signal))).toEqual(signal);
+    expect(readSdp('offer', 'k3x9', writeSdp(signal))).toEqual(signal);
+    expect(signalIn(joinUrl('https://example.org/app/', encodeSignal(signal)))).toEqual(signal);
+  });
+
+  it('leaves out addresses that are no use on a local network', () => {
+    const sdp = `${writeSdp({ ...signal, hosts: [] })}a=candidate:9 1 tcp 99 10.0.0.1 9 typ host tcptype active\r\n`;
+    expect(readSdp('offer', 'x', sdp)?.hosts).toEqual([]);
+  });
+
+  it('rejects other QR codes and line breaks smuggled into a field', () => {
+    for (const text of ['', 'https://example.org', 'WIFI:S:x;;', 'AAAA', btoa('1 o a b c d')]) expect(signalIn(text)).toBeNull();
+    expect(decodeSignal(encodeSignal({ ...signal, ufrag: 'a\r\na=x' }))).toBeNull();
+    expect(decodeSignal(encodeSignal({ ...signal, hosts: [{ address: '1.1.1.1\r\n', port: 5 }] }))).toBeNull();
+  });
+});
+
+describe('messages', () => {
+  const dart = { type: 'dart', xMm: 1, yMm: 2, axisX: 0.6, axisY: 0.8, confidence: 1 };
+  it('accepts what a camera sends', () => {
+    const event = { v: 1, type: 'event', event: dart };
+    expect(parseMessage(JSON.stringify(event))).toEqual(event);
+    expect(parseMessage('{"v":1,"type":"state","state":"ready"}')).toEqual({ v: 1, type: 'state', state: 'ready' });
+  });
+  it('rejects anything else', () => {
+    const bad = ['', 'null', '[]', '{"v":2,"type":"ping"}', '{"v":1,"type":"state","state":"x"}'];
+    for (const e of [{ ...dart, xMm: '1' }, { ...dart, axisX: 0, axisY: 0 }, { ...dart, yMm: 1e9 }, null]) {
+      bad.push(JSON.stringify({ v: 1, type: 'event', event: e }));
+    }
+    for (const text of bad) expect(parseMessage(text)).toBeNull();
+  });
+});

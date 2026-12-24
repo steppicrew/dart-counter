@@ -2,7 +2,7 @@
 
 "Doublecheck" is the working title of the app, used in every user-visible place (manifest, title, store listing). It is a brand name and is not translated. The GitHub repo is still called `dart-counter`.
 
-Milestones 1 and 2 are done, and live scoring with one camera (milestone 4) works on synthetic frames but has not yet seen a real board. Read this file in full before you write any code, and keep it up to date as decisions change.
+Milestones 1 and 2 are done, and live scoring with one camera (4), pairing by QR code (5) and multi-camera fusion (6) work in Chromium on synthetic frames. None of them has been confirmed on a real board, a real phone hotspot or iPhone Safari yet. Read this file in full before you write any code, and keep it up to date as decisions change.
 
 ## Commands
 
@@ -18,7 +18,7 @@ pnpm preview --port 5173 # serve dist/; the service worker only runs here, not i
                          # (4173, preview's default, is used by another project's session)
 pnpm lint
 pnpm test                # vitest, all pure-TS tests
-pnpm test:vision         # detector accuracy on 100 synthetic darts per camera (about 1 min)
+pnpm test:vision         # detector and fusion accuracy on synthetic darts (about 1 min)
 pnpm vitest run src/board/geometry.test.ts -t "radial wires"   # one file / one test name
 pnpm brand               # regenerate icons + store graphics (needs Inkscape and the Fira Sans font)
 ```
@@ -46,7 +46,7 @@ An app that watches a steel-tip dart board with one or more phone cameras and sc
 - **Vite + TypeScript** (strict mode), **React 19** UI with **Zustand** for app state. Vision, transport and game logic are framework-free TypeScript; React only lives in `src/app/`.
 - **vite-plugin-pwa** (Workbox): manifest, offline cache of the whole app including WASM and models.
 - Image processing is **plain TypeScript in a Web Worker** (`src/vision/`), not OpenCV.js: what is needed is small, it runs in Vitest unchanged, and it saves about 10 MB of offline cache. Reconsider if the accuracy pass needs more. Later, an optional dart-tip keypoint model with **ONNX Runtime Web** (WASM / WebGPU).
-- **WebRTC DataChannels** for phone-to-phone messages. **QR codes**: generate with `qrcode`, scan with `BarcodeDetector` where available, else `jsQR` / `zxing-wasm`.
+- **WebRTC DataChannels** for phone-to-phone messages. **QR codes**: generate with `qrcode`, scan with `jsqr` on every phone (Safari has no `BarcodeDetector`, and one path is easier to test).
 - **Capacitor** for the Android build, with a small custom **Kotlin plugin** wrapping Nearby Connections.
 - **IndexedDB** (`idb` or Dexie) for calibration per device, settings and game history.
 - **Vitest** (unit), **Playwright** (end-to-end, including two browser contexts talking over WebRTC).
@@ -109,36 +109,36 @@ tests/fixtures/ Recorded frames per camera + labelled dart positions
 
 - `vision/calibration.ts`: the user drags four handles to the outer double wire; `refineHomography` then snaps to the board's colour edges and refuses if too few match. The same function re-aligns after the phone was nudged.
 - `vision/detector.ts`: warps each frame to a top view in mm (0.8 mm per pixel), waits until it is still, and compares with the last still view. Exposure changes, shadows and sub-pixel jitter are filtered out. A dart is the longest straight run across all changed pieces, because wires and same-coloured fields cut it up. The tip is the end nearer the camera, since everything above the board plane is displaced away from it. The camera therefore needs an oblique view (about 45°); straight from the front the dart hides its own tip. Known weak spot: a steel point lying along a wire of the same grey is partly lost, and the tip can be 20 mm off; a second camera angle is the real fix.
-- `game/autoScore.ts`: after a finished turn, darts are ignored until the takeout. A takeout after fewer than three darts fills the turn with misses.
-- `vision/testing/render.ts` draws the synthetic frames. To test the whole app without a board, render a sequence to MJPEG (`yuvj420p`, or Chrome shows green) and start Chromium with `--use-fake-device-for-media-stream --use-file-for-fake-video-capture=<file>`.
+- `vision/testing/render.ts` draws the synthetic frames. To test the whole app without a board, render a sequence to MJPEG (`yuvj420p`, or Chrome shows green) and start Chromium with `--use-fake-device-for-media-stream --use-file-for-fake-video-capture=<file>`. For several phones, use one browser context per phone and replace `getUserMedia` with a canvas stream that the test script draws on (scenes and the other phone's QR code); still call the real one too, or Chrome hides the local address.
+
+### Misses, bounce-outs and busts
+
+Handled in `game/autoScore.ts` and `PlayScreen`:
+
+- **Dart in the surround, on the wall or bounced out:** it scores 0, and the cameras need not see it. When the darts are pulled out after fewer than three, the rest of the turn is filled with misses.
+- **All three missed:** there is nothing to pull out, so no camera can end the turn. The player taps "Turn over, remaining darts missed" (`play.restMissed`).
+- **Bust or checkout:** the turn is over after one, two or three darts. Never fill it with misses. Darts still thrown before the takeout are ignored, so they don't go to the next player.
+- **A dart falls out by itself:** not a takeout, because no hand was in the picture (`HAND_SHARE` in the detector). The turn goes on. The dart keeps its score until the player corrects it.
+- Three darts entered by hand leave the cameras waiting for a takeout they may never see: "Darts are out, next player" (`play.boardCleared`) is the way out.
 
 ### Fusion on the host
 
-- Phones do not need synced clocks. The host groups reports by **its own arrival time**: reports that arrive within a short window (around 1.5 s) form one throw. A report's `tMs` is the camera's local clock. Use it only to order reports from that same camera, never to compare across cameras.
+`fusion/combine.ts` (one dart, N positions) and `fusion/fusion.ts` (grouping over time), both pure.
+
+- Phones do not need synced clocks. The host groups reports by **its own arrival time**: a throw is complete when every camera that can see the board has reported it, or after 1.5 s. A camera reports each dart once, so a second report from the same camera is always another dart, however close. A late report within 25 mm of a known dart is that dart.
 - Nothing in fusion, transport or the protocol may assume a fixed camera count. Write the code for N cameras and test it with 1, 2, 3 and 4.
-- Combine positions weighted by confidence. Drop or down-weight cameras that report occlusion or low confidence.
-- With **three or more** cameras, decide the scoring field by a weighted vote, so one camera that is blocked or misdetecting is outvoted. With **two**, a disagreement across a segment or ring boundary cannot be resolved that way: prefer the camera with the better view angle of that area, and flag the throw for one-tap correction.
-- Each camera sees the board at an angle, so a dart's shaft hides the board for one camera but not for the others. Darts already in the board hide later ones the same way. More cameras mostly help with this, and with darts landing next to each other in the treble 20.
-- Later improvement: intersect the dart axis lines from two or more cameras instead of using tips only.
-- The user can always tap the board image to correct a dart. Corrections are saved as training data.
+- **A camera knows the line a dart lies on much better than where on it the tip is** (about 0.8 mm against 4 mm). So each report carries the axis direction, and the position is a least-squares crossing of the lines, weighted by confidence. This replaced the planned vote on the scoring field.
+- With **three or more** cameras, one that contradicts the others is dropped. With **two**, a contradiction can't be resolved: the throw is flagged `unsure` for one-tap correction. So is every throw near a wire.
+- A **takeout** counts when all cameras that saw darts report it, or half of them after 2 s.
+- Cameras exactly opposite each other see the dart on nearly the same line and gain little. About 90° apart is best for two.
+- `fusion/accuracy.test.ts` compares camera sets (`pnpm test:vision` prints them). 60 synthetic darts, 2026-12-24: one camera 88 % right score, two opposite 92 %, two at about 120° 100 %, three 98 %.
+- The user can always tap the board image to correct a dart. Saving corrections as training data is still to do.
 
 ### Transport layer
 
-All networking goes through one interface, so the rest of the app does not know how phones are connected:
+Today there is one implementation, `Peer` in `transport/peer.ts`: one WebRTC connection to one phone, with `invite` / `join` / `accept` for the handshake, `send`, `close`, and `onMessage` / `onAlive` callbacks. `app/link/hostStore.ts` holds the host's peers and feeds fusion; it lives outside React so that a rematch doesn't mean pairing again. When Nearby is added (milestone 8), extract an interface from `Peer`: only the handshake differs.
 
-```ts
-interface PeerTransport {
-  readonly kind: 'webrtc' | 'nearby' | 'local';
-  start(role: 'host' | 'camera'): Promise<void>;
-  send(peerId: string, msg: ProtocolMessage): void;
-  broadcast(msg: ProtocolMessage): void;
-  onMessage(cb: (peerId: string, msg: ProtocolMessage) => void): void;
-  onPeerChange(cb: (peers: PeerInfo[]) => void): void;
-  stop(): Promise<void>;
-}
-```
-
-- `local`: host and camera on the same phone (single-camera mode, tests).
+- `local`: host and camera on the same phone needs no transport; its reports go straight into fusion (`reportOwn`).
 - `webrtc`: default, works in the PWA on Android and iPhone, and mixed.
 - `nearby`: only available in the Capacitor Android build. Feature-detect with `Capacitor.isNativePlatform()` and the plugin's presence.
 
@@ -147,10 +147,10 @@ Messages are small JSON (a few hundred bytes per throw), with a `v` protocol ver
 ### WebRTC without internet (QR handshake)
 
 - No STUN/TURN server (`iceServers: []`). Phones must be on the same local network: a Wi-Fi router, or **one phone acting as hotspot** (mobile data can be off). Browsers cannot create true ad-hoc or Wi-Fi Direct networks, so the hotspot is the "no Wi-Fi" answer for the PWA.
-- Handshake: host shows a QR with its offer, the camera scans it and shows a QR with its answer, the host scans that. Wait for ICE gathering to complete before encoding (no trickle). Strip the SDP to what is needed and compress it (for example deflate + base45 / base64url) so the QR stays scannable.
-- Request camera permission **before** creating the peer connection. Chrome and Safari only expose real local IP candidates (instead of `.local` mDNS names) after media permission is granted, and mDNS may not resolve on a phone hotspot.
-- One DataChannel per camera, ordered + reliable. Send heartbeats, and show a clear "camera lost" state with a re-pair button.
-- Test on: home Wi-Fi, Android hotspot, iPhone Personal Hotspot, with Android + iPhone mixed. Some hotspots isolate clients from each other; document which ones work.
+- Handshake: host shows a QR with its offer, the camera scans it and shows a QR with its answer, the host scans that. The offer QR is a link (`#join=…`), so the phone's own camera app opens the app directly. `transport/signal.ts` sends only the parts of the SDP that differ (about 170 characters with the link) and fills in the rest from a template. An invitation works once.
+- Keep a camera stream open **while** creating the peer connection. Chrome and Safari only expose real local IP candidates (instead of `.local` mDNS names) after media permission is granted, and mDNS may not resolve on a phone hotspot.
+- One DataChannel per camera, ordered + reliable. Both sides ping every 2 s; after 7 s of silence the camera counts as lost and fusion stops waiting for it. Show a clear "camera lost" state with a re-pair button.
+- Still to test: home Wi-Fi, Android hotspot, iPhone Personal Hotspot, with Android + iPhone mixed. Some hotspots isolate clients from each other; document which ones work.
 
 ### Nearby Connections (Android build only)
 

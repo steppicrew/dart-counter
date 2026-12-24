@@ -18,7 +18,7 @@ export type DetectorStatus =
   | 'blocked';
 
 export type DetectorEvent =
-  | { type: 'dart'; xMm: number; yMm: number; confidence: number }
+  | ({ type: 'dart' } & Tip)
   /** All darts have been pulled out. */
   | { type: 'takeout' };
 
@@ -38,6 +38,8 @@ const SETTLE_MS = 300;
 /** Share of coarse samples that may differ between two frames of a still scene. */
 const MOTION_SHARE = 0.0008;
 const MOTION_LEVEL = 26;
+/** A hand reaching in changes at least this share; a dart falling out changes less. */
+const HAND_SHARE = 0.02;
 const DIFF_LEVEL = 24;
 /** Enough to follow a dart that is already found down to its thin tip. */
 const WEAK_LEVEL = 13;
@@ -67,6 +69,12 @@ export interface Tip {
   xMm: number;
   yMm: number;
   confidence: number;
+  /**
+   * Direction from the tip to the flight as this camera sees it, a unit vector on the board.
+   * The tip is certain to lie on this line, but less certain where on it.
+   */
+  axisX: number;
+  axisY: number;
 }
 
 type Reading = { kind: 'same' } | { kind: 'takeout' } | { kind: 'removed' } | { kind: 'darts'; tips: Tip[] } | { kind: 'blocked' };
@@ -84,6 +92,8 @@ export class Detector {
   private last: View | null = null;
   private empty: View | null = null;
   private inBoard = 0;
+  /** Most movement seen since the last still view. */
+  private peakMotion = 0;
   private status: DetectorStatus = 'moving';
 
   constructor(h: Homography) {
@@ -103,7 +113,9 @@ export class Detector {
   process(frame: Frame, tMs: number): DetectorResult {
     const map = this.mapFor(frame);
     const coarse = sampleCoarse(frame, map);
-    const moving = this.coarse === null || motionShare(this.coarse, coarse) > MOTION_SHARE;
+    const motion = this.coarse === null ? 0 : motionShare(this.coarse, coarse);
+    const moving = this.coarse === null || motion > MOTION_SHARE;
+    this.peakMotion = Math.max(this.peakMotion, motion);
     this.coarse = coarse;
     if (moving) {
       this.stillSince = null;
@@ -148,7 +160,8 @@ export class Detector {
         this.status = 'blocked';
         return { status: this.status, events };
       case 'takeout':
-        events.push({ type: 'takeout' });
+        // Without a hand in the picture the dart fell out by itself, and the turn goes on.
+        if (this.peakMotion >= HAND_SHARE) events.push({ type: 'takeout' });
         this.inBoard = 0;
         this.empty = view;
         break;
@@ -167,6 +180,7 @@ export class Detector {
         break;
     }
     this.last = view;
+    this.peakMotion = 0;
     this.status = 'ready';
     return { status: this.status, events };
   }
@@ -523,7 +537,7 @@ function readDart(mask: Uint8Array, pixels: readonly number[], run: Run, h: Homo
   const tip = lastPixels(mask, axis, along(centre, axis));
   if (!tip) return null;
   const agreement = depthCue * widthCue > 0 ? 1 : 0.6;
-  return { xMm: tip.x, yMm: tip.y, confidence: agreement * Math.min(1, length / 80) };
+  return { xMm: tip.x, yMm: tip.y, axisX: axis.dx, axisY: axis.dy, confidence: agreement * Math.min(1, length / 80) };
 }
 
 /** Where the changed pixels along the axis end, going from `start` towards the tip (falling t). */

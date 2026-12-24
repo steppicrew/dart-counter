@@ -1,0 +1,66 @@
+@use '../vars' as vars;
+
+.link-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  overflow: auto;
+  padding: calc(env(safe-area-inset-top) + #{vars.$space * 2}) vars.$space * 2
+    calc(env(safe-area-inset-bottom) + #{vars.$space * 2});
+  background: vars.$color-bg;
+}
+
+.link-dialog,
+.join {
+  display: flex;
+  flex-direction: column;
+  gap: vars.$space * 2;
+
+  h1,
+  h2,
+  p {
+    margin: 0;
+  }
+}
+
+.join {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: vars.$space * 2;
+}
+
+.qr,
+.qr-video {
+  align-self: center;
+  width: min(100%, 60dvh);
+  border-radius: vars.$space;
+}
+
+.qr-video {
+  background: #000;
+}
+
+.link-ok {
+  color: vars.$color-accent;
+}
+
+.camera-list {
+  display: flex;
+  flex-direction: column;
+  gap: vars.$space;
+}
+
+.camera-list-row {
+  display: flex;
+  gap: vars.$space;
+  align-items: center;
+
+  .camera-status {
+    flex: 1;
+    text-align: right;
+
+    &.is-lost {
+      color: vars.$color-danger;
+    }
+  }
+}

@@ -10,7 +10,7 @@ const IN_RULES: InRule[] = ['straight', 'double'];
 const OUT_RULES: OutRule[] = ['double', 'straight', 'master'];
 const MAX_PLAYERS = 8;
 
-export function SetupScreen() {
+export function SetupScreen({ onJoin }: { onJoin: () => void }) {
   const { t } = useTranslation();
   const setup = useGameStore((s) => s.setup);
   const setSetup = useGameStore((s) => s.setSetup);
@@ -118,6 +118,9 @@ export function SetupScreen() {
         }}
       >
         {t('setup.start')}
+      </button>
+      <button type="button" onClick={onJoin}>
+        {t('join.title')}
       </button>
     </main>
   );
