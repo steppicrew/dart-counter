@@ -1,0 +1,154 @@
+@use '../vars' as vars;
+
+.camera {
+  display: flex;
+  gap: vars.$space;
+
+  p {
+    margin: 0;
+  }
+
+  &.is-off,
+  &.is-opening {
+    flex-direction: column;
+  }
+}
+
+.camera-error {
+  color: vars.$color-danger;
+}
+
+.camera-stage {
+  position: relative;
+  overflow: hidden;
+  flex: 0 0 40%;
+  aspect-ratio: 4 / 3;
+  border-radius: vars.$space;
+  background: #000;
+
+  &[hidden] {
+    display: none;
+  }
+
+  video,
+  .board-outline {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  // Full screen while aligning; the video element stays the same, so it keeps playing.
+  .is-align & {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    aspect-ratio: auto;
+    border-radius: 0;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+}
+
+.board-outline path {
+  fill: none;
+  stroke: vars.$marker;
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+
+  // The small preview would be all lines otherwise.
+  .is-watch & {
+    stroke-width: 0.5px;
+    opacity: 0.7;
+  }
+}
+
+.align-handle {
+  cursor: grab;
+  touch-action: none;
+
+  circle {
+    fill: vars.$marker;
+    stroke: #000;
+  }
+
+  .align-touch {
+    fill: rgba(255, 214, 0, 0.2);
+    stroke: vars.$marker;
+  }
+
+  text {
+    fill: #fff;
+    stroke: #000;
+    stroke-width: 4px;
+    paint-order: stroke;
+    font-weight: 700;
+    pointer-events: none;
+  }
+}
+
+.align-loupe {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + #{vars.$space});
+  left: 50%;
+  width: 120px;
+  height: 120px;
+  transform: translateX(-50%);
+  border: 3px solid vars.$color-text;
+  border-radius: 50%;
+  pointer-events: none;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.align-bar {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: vars.$space;
+  padding: vars.$space * 2;
+  padding-bottom: calc(env(safe-area-inset-bottom) + #{vars.$space * 2});
+  background: rgba(0, 0, 0, 0.75);
+  pointer-events: none;
+
+  button {
+    pointer-events: auto;
+  }
+}
+
+.camera-side {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: vars.$space;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.camera-status {
+  font-weight: 700;
+
+  &.is-ready {
+    color: vars.$color-accent;
+  }
+
+  &.is-takeout,
+  &.is-blocked {
+    color: vars.$marker;
+  }
+}
+
+.camera-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: vars.$space;
+
+  button {
+    flex: 1;
+  }
+}

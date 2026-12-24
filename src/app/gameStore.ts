@@ -8,6 +8,8 @@ import { idbStorage } from '../storage/kv.ts';
 export interface ThrownDart extends Dart {
   xMm?: number;
   yMm?: number;
+  /** Seen by a camera so close to a wire that the score may be wrong. */
+  unsure?: boolean;
 }
 
 export interface SetupDraft {
