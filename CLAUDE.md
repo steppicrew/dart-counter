@@ -165,6 +165,13 @@ The owner has an Android phone, but **no iPhone and no dart board**. Plan for th
 - **iPhone:** only friends can test, so iPhone checks are rare and batched at milestone ends. Until then, use Playwright's WebKit engine for layout and logic (it does not cover the camera, PWA install or iOS Safari quirks), and stick to well-supported APIs with feature detection. A **Diagnostics screen** lists what the device supports (camera constraints and capabilities, `BarcodeDetector`, Wake Lock, WebRTC ICE candidate types, standalone mode, storage) with a "copy report" button, so a friend can send one block of text instead of describing what they saw. iPhone testers need the app on a public HTTPS URL (static hosting), not a LAN dev server.
 - **No board:** milestones 1, 2, 5 and the game logic need no board. For vision work (3, 4, 6), generate **synthetic fixtures**: render the board from `board/geometry.ts`, add dart images at known positions, warp it with known camera homographies, and add blur, noise, lighting changes and shadows. This gives exact ground truth, so `pnpm test:vision` can measure error in mm. A printed full-size board (paper, 451 mm) on a wall is the cheap step towards real images. Real-board fixtures (from a bought board or a friend's) are still needed before milestone 7.
 
+## Public deployment (GitHub Pages)
+
+`.github/workflows/pages.yml` lints, tests, builds and publishes every push to `main` to https://steppicrew.github.io/dart-counter/. A repository admin must once set Settings > Pages > Source to "GitHub Actions"; until then the workflow fails at `configure-pages`.
+
+- The site lives under `/dart-counter/`. Only the workflow passes `--base`, so dev and preview stay at `/`. Never hard-code root paths such as `/icon.svg` in TypeScript; use `import.meta.env.BASE_URL`.
+- To check that build locally: `pnpm build --base /dart-counter/`, then `pnpm preview --base /dart-counter/ --port 5173`.
+
 ## Testing on the owner's phone
 
 Read the global `android-device-testing` skill first. The same lessons are written up for a native app in `../health-connect-view/CLAUDE.md` ("Testing on hardware"). The phone is a Xiaomi on HyperOS: **no input injection** (`adb shell input` tap/keyevent/Back all fail), no `settings put`, no `wm size`, no forced rotation. `am start`, `adb exec-out screencap` and Chrome's DevTools socket work.
