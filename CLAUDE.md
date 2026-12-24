@@ -2,7 +2,7 @@
 
 "Doublecheck" is the working title of the app, used in every user-visible place (manifest, title, store listing). It is a brand name and is not translated. The GitHub repo is still called `dart-counter`.
 
-This is a new project with no code yet. Read this file in full before you write any code, and keep it up to date as decisions change.
+Milestones 1 and 2 are done, and live scoring with one camera (milestone 4) works on synthetic frames but has not yet seen a real board. Read this file in full before you write any code, and keep it up to date as decisions change.
 
 ## Commands
 
@@ -18,6 +18,7 @@ pnpm preview --port 5173 # serve dist/; the service worker only runs here, not i
                          # (4173, preview's default, is used by another project's session)
 pnpm lint
 pnpm test                # vitest, all pure-TS tests
+pnpm test:vision         # detector accuracy on 100 synthetic darts per camera (about 1 min)
 pnpm vitest run src/board/geometry.test.ts -t "radial wires"   # one file / one test name
 pnpm brand               # regenerate icons + store graphics (needs Inkscape and the Fira Sans font)
 ```
@@ -44,7 +45,7 @@ An app that watches a steel-tip dart board with one or more phone cameras and sc
 
 - **Vite + TypeScript** (strict mode), **React 19** UI with **Zustand** for app state. Vision, transport and game logic are framework-free TypeScript; React only lives in `src/app/`.
 - **vite-plugin-pwa** (Workbox): manifest, offline cache of the whole app including WASM and models.
-- **OpenCV.js** (WASM) in a **Web Worker** for image processing. Later, an optional dart-tip keypoint model with **ONNX Runtime Web** (WASM / WebGPU).
+- Image processing is **plain TypeScript in a Web Worker** (`src/vision/`), not OpenCV.js: what is needed is small, it runs in Vitest unchanged, and it saves about 10 MB of offline cache. Reconsider if the accuracy pass needs more. Later, an optional dart-tip keypoint model with **ONNX Runtime Web** (WASM / WebGPU).
 - **WebRTC DataChannels** for phone-to-phone messages. **QR codes**: generate with `qrcode`, scan with `BarcodeDetector` where available, else `jsQR` / `zxing-wasm`.
 - **Capacitor** for the Android build, with a small custom **Kotlin plugin** wrapping Nearby Connections.
 - **IndexedDB** (`idb` or Dexie) for calibration per device, settings and game history.
@@ -103,6 +104,13 @@ tests/fixtures/ Recorded frames per camera + labelled dart positions
 2. A new blob of the right size and shape = new dart. Estimate its axis and take the **tip**: the point of the blob where it meets the board surface.
 3. The tip lies on the board plane, so the homography maps it straight to board millimetres. Send `{ throwSeq?, cameraId, tMs, xMm, yMm, confidence, occlusionHint }` to the host.
 4. A large change across the board = darts being pulled out. Send `takeout` and reset the reference after it settles.
+
+### How single-camera live mode works today
+
+- `vision/calibration.ts`: the user drags four handles to the outer double wire; `refineHomography` then snaps to the board's colour edges and refuses if too few match. The same function re-aligns after the phone was nudged.
+- `vision/detector.ts`: warps each frame to a top view in mm (0.8 mm per pixel), waits until it is still, and compares with the last still view. Exposure changes, shadows and sub-pixel jitter are filtered out. A dart is the longest straight run across all changed pieces, because wires and same-coloured fields cut it up. The tip is the end nearer the camera, since everything above the board plane is displaced away from it. The camera therefore needs an oblique view (about 45°); straight from the front the dart hides its own tip. Known weak spot: a steel point lying along a wire of the same grey is partly lost, and the tip can be 20 mm off; a second camera angle is the real fix.
+- `game/autoScore.ts`: after a finished turn, darts are ignored until the takeout. A takeout after fewer than three darts fills the turn with misses.
+- `vision/testing/render.ts` draws the synthetic frames. To test the whole app without a board, render a sequence to MJPEG (`yuvj420p`, or Chrome shows green) and start Chromium with `--use-fake-device-for-media-stream --use-file-for-fake-video-capture=<file>`.
 
 ### Fusion on the host
 
@@ -232,11 +240,10 @@ German and English, via i18next + react-i18next, both bundled (offline, no loadi
 
 ## Conventions
 
-- TypeScript strict. `board/`, `game/`, `fusion/` and `protocol/` have no DOM, camera or OpenCV dependency, so they run in Vitest without a browser.
-- Free OpenCV `Mat` objects explicitly (`mat.delete()`), also on error paths.
+- TypeScript strict. `board/`, `game/`, `fusion/` and `protocol/` have no DOM or camera dependency, so they run in Vitest without a browser.
 - All board positions are in millimetres in the board coordinate system (origin at the bull, +y towards 20, +x towards 6; see Board geometry). Pixels only exist inside `camera/` and `vision/`.
 - Every protocol message is a typed, versioned union in `protocol/`. Validate incoming messages; never trust a peer blindly.
-- Vision changes are checked against `tests/fixtures/` with `pnpm test:vision`, which prints hit rate and mean position error in mm.
+- Check vision changes with `pnpm test:vision`, which prints hit rate and mean position error in mm (synthetic frames for now; real ones go to `tests/fixtures/`).
 - Camera access needs a secure context. On the owner's Android phone use `adb reverse` and `http://localhost:5173` (localhost counts as secure, no certificate needed; see "Testing on the owner's phone"). Other phones on the LAN use `pnpm dev:https` (self-signed via `@vitejs/plugin-basic-ssl`; accept the warning once). A locally trusted CA such as mkcert does not help here, because every phone would need the CA installed.
 - Test on the owner's Android phone before calling a milestone done. iPhone testing is batched (see below).
 - No analytics and no runtime network requests other than peer connections and loading the app.

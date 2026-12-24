@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest';
+import { completedTurns, missesOnTakeout, waitingForTakeout } from './autoScore.ts';
+import { replay, type Dart } from './x01.ts';
+
+const config = { startScore: 101, players: ['A', 'B'], inRule: 'straight', outRule: 'double' } as const;
+const T20: Dart = { segment: 20, multiplier: 3 };
+const S1: Dart = { segment: 1, multiplier: 1 };
+
+describe('autoScore', () => {
+  it('waits for the takeout after three darts', () => {
+    expect(waitingForTakeout(replay(config, [S1, S1]), 0)).toBe(false);
+    const done = replay(config, [S1, S1, S1]);
+    expect(waitingForTakeout(done, 0)).toBe(true);
+    expect(missesOnTakeout(done, 0, 3)).toBe(0);
+    expect(waitingForTakeout(done, completedTurns(done))).toBe(false);
+  });
+
+  it('waits after a bust, so the third dart does not go to the next player', () => {
+    expect(waitingForTakeout(replay(config, [T20, T20]), 0)).toBe(true);
+  });
+
+  it('fills up a short turn with misses', () => {
+    expect(missesOnTakeout(replay(config, [S1]), 0, 3)).toBe(2);
+    expect(missesOnTakeout(replay(config, []), 0, 3)).toBe(0);
+  });
+
+  it('does not fill up a turn entered by hand before the board was cleared', () => {
+    expect(missesOnTakeout(replay(config, [S1, S1, S1, S1]), 0, 3)).toBe(0);
+  });
+});

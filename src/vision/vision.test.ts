@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest';
+import { fieldCenter, polarToBoard, scoreAt } from '../board/geometry.ts';
+import { HANDLE_POINTS, refineHomography } from './calibration.ts';
+import { fromFourPoints, invert, project, type Homography } from './homography.ts';
+import { random, randomDart, Scene, type CameraSetup, type DartPose } from './testing/render.ts';
+import { CAMERAS, Rig } from './testing/rig.ts';
+
+const cam = CAMERAS['from the right, 45°'] as CameraSetup;
+
+describe('homography', () => {
+  it('recovers a camera from four points and inverts', () => {
+    const { homography } = new Scene({ ...cam, width: 64, height: 64 });
+    const h = fromFourPoints(HANDLE_POINTS, HANDLE_POINTS.map((p) => project(homography, p.x, p.y)));
+    expect(h).not.toBeNull();
+    const p = project(h as Homography, 40, -77);
+    const back = project(invert(h as Homography), p.x, p.y);
+    expect(back.x).toBeCloseTo(40, 5);
+    expect(back.y).toBeCloseTo(-77, 5);
+  });
+
+  it('rejects mirrored and crossed corners', () => {
+    const q = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 }];
+    expect(fromFourPoints(HANDLE_POINTS, q)).not.toBeNull();
+    expect(fromFourPoints(HANDLE_POINTS, q.toReversed())).toBeNull();
+    expect(fromFourPoints(HANDLE_POINTS, [q[0], q[2], q[1], q[3]] as typeof q)).toBeNull();
+  });
+});
+
+describe('calibration', () => {
+  it.each(Object.entries(CAMERAS))('pulls a rough alignment onto the board: %s', (_, setup) => {
+    const scene = new Scene(setup);
+    const rnd = random(5);
+    const rough = fromFourPoints(
+      HANDLE_POINTS,
+      HANDLE_POINTS.map((p) => project(scene.homography, p.x + (rnd() - 0.5) * 12, p.y + (rnd() - 0.5) * 12)),
+    ) as Homography;
+    const refined = refineHomography(scene.render([]), rough);
+    expect(refined).not.toBeNull();
+    const back = invert(refined?.h as Homography);
+    for (let deg = 0; deg < 360; deg += 30) {
+      const p = polarToBoard(150, deg);
+      const image = project(scene.homography, p.x, p.y);
+      const found = project(back, image.x, image.y);
+      expect(Math.hypot(found.x - p.x, found.y - p.y)).toBeLessThan(0.8);
+    }
+  });
+
+  it('does not claim a board where there is none', () => {
+    const scene = new Scene(cam);
+    const blank = { data: new Uint8ClampedArray(1280 * 720 * 4).fill(90), width: 1280, height: 720 };
+    expect(refineHomography(blank, scene.homography)).toBeNull();
+  });
+});
+
+describe('detector', () => {
+  it('stays quiet while nothing happens and while the light changes', () => {
+    const rig = new Rig(cam);
+    expect(rig.show([], {}, 20)).toEqual({ events: [], status: 'ready' });
+    expect(rig.show([], { gain: 0.8 }, 8).events).toEqual([]);
+    expect(rig.show([], { gain: 1.1 }, 8).events).toEqual([]);
+  });
+
+  it('reports three darts once each, then the takeout', () => {
+    const rig = new Rig(cam);
+    const rnd = random(3);
+    const spots = [fieldCenter(20, 'treble'), fieldCenter(5, 'outerSingle'), fieldCenter(3, 'double')];
+    const darts: DartPose[] = [];
+    for (const s of spots) {
+      darts.push(randomDart(s.x, s.y, rnd));
+      const { events } = rig.show(darts, {}, 20);
+      expect(events).toHaveLength(1);
+      const [e] = events;
+      expect(e?.type === 'dart' && scoreAt(e.xMm, e.yMm)).toEqual(scoreAt(s.x, s.y));
+    }
+    expect(rig.show(darts, { arm: true }).events).toEqual([]);
+    expect(rig.show(darts.slice(1)).events).toEqual([]);
+    expect(rig.show([]).events).toEqual([{ type: 'takeout' }]);
+  });
+
+  it('does not count an arm in front of the board', () => {
+    const rig = new Rig(cam);
+    expect(rig.show([], { arm: true }, 10)).toEqual({ events: [], status: 'blocked' });
+    expect(rig.show([])).toEqual({ events: [], status: 'ready' });
+  });
+
+  it('finds the board again after the phone was nudged', () => {
+    const rig = new Rig(cam);
+    const nudged = new Scene({ ...cam, position: [856, -96, 846], focal: 1156 });
+    const spot = fieldCenter(8, 'treble');
+    let t = 10_000;
+    const show = (darts: DartPose[]) =>
+      Array.from({ length: 6 }, (_, i) => rig.detector.process(nudged.render(darts, { seed: i }), (t += 125)).events).flat();
+    expect(show([])).toEqual([]);
+    const [e] = show([randomDart(spot.x, spot.y, random(9))]);
+    expect(e?.type === 'dart' && scoreAt(e.xMm, e.yMm).score).toBe(24);
+  });
+});

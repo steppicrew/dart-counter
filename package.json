@@ -14,6 +14,7 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "test": "vitest run",
+    "test:vision": "VITE_VISION_DARTS=100 vitest run src/vision --disable-console-intercept",
     "test:watch": "vitest",
     "brand": "node scripts/brand.ts"
   },
