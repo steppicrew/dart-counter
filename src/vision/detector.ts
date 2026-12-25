@@ -24,6 +24,9 @@ export type DetectorEvent =
   /** All darts have been pulled out. */
   | { type: 'takeout' };
 
+/** `confirming`: something new, but not seen twice yet. */
+export type Seen = Reading['kind'] | 'first view' | 'confirming';
+
 export interface DetectorResult {
   status: DetectorStatus;
   events: DetectorEvent[];
@@ -31,6 +34,8 @@ export interface DetectorResult {
   motion: number;
   /** Area that looked different from the last still view when the board was last judged. */
   changedMm2: number;
+  /** What the board was judged to show, if it was judged in this frame. For the log. */
+  seen: Seen | null;
   /** The alignment now: it follows a phone or board that moved a little. */
   homography: Homography;
 }
@@ -141,6 +146,7 @@ export class Detector {
   private restlessSince: number | null = null;
   private blockedSince: number | null = null;
   private changedMm2 = 0;
+  private seen: Seen | null = null;
   private judged = false;
   /** Something new was seen, and this is the view to confirm it against. */
   private pending: { view: View; since: number } | null = null;
@@ -175,13 +181,14 @@ export class Detector {
   }
 
   process(frame: Frame, tMs: number): DetectorResult {
+    this.seen = null;
     const map = this.mapFor(frame);
     const coarse = sampleCoarse(frame, map);
     const motion = this.coarse === null ? 0 : motionShare(this.coarse, coarse);
     const moving = this.coarse === null || motion > MOTION_SHARE;
     this.peakMotion = Math.max(this.peakMotion, motion);
     this.coarse = coarse;
-    const answer = (events: DetectorEvent[] = []) => ({ status: this.status, events, motion, changedMm2: this.changedMm2, homography: this.h });
+    const answer = (events: DetectorEvent[] = []) => ({ status: this.status, events, motion, changedMm2: this.changedMm2, seen: this.seen, homography: this.h });
 
     if (motion > HAND_SHARE) {
       this.restlessSince = null;
@@ -213,6 +220,7 @@ export class Detector {
       this.last = view;
       this.empty = view;
       this.status = 'ready';
+      this.seen = 'first view';
       return [];
     }
     // The phone or the board may have moved a little: lay the view over the empty board.
@@ -239,10 +247,12 @@ export class Detector {
     this.coarse = sampleCoarse(frame, this.mapFor(frame));
 
     const events: DetectorEvent[] = [];
+    this.seen = reading.kind;
     if (reading.kind === 'darts' || reading.kind === 'nudged' || reading.kind === 'takeout' || reading.kind === 'removed') {
       const { pending } = this;
       const steady = pending && sum(findBlobs(this.changes(view.rgb, pending.view))) * MM * MM < MIN_DART_MM2;
       if (!steady && (!pending || tMs - pending.since < CONFIRM_LIMIT_MS)) {
+        this.seen = 'confirming';
         this.pending = { view, since: pending?.since ?? tMs };
         this.status = 'moving';
         return events;

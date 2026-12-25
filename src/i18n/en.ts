@@ -55,6 +55,8 @@ export const en = {
     stop: 'Camera off',
     record: 'Record',
     stopRecording: 'Stop recording',
+    shareLog: 'Share log',
+    shareLogHint: 'What the cameras saw and what was counted, as text without pictures or names.',
     recording: {
       video: 'Share video',
       videoAgain: 'Share video again',

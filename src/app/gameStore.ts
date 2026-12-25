@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { suggestCheckout } from '../game/checkout.ts';
 import { correctDart, DARTS_PER_TURN, replay, type Dart, type InRule, type OutRule, type X01Config, type X01State } from '../game/x01.ts';
+import { note } from '../storage/diary.ts';
 import { idbStorage } from '../storage/kv.ts';
 
 /** A dart as entered: the score plus, when tapped on the board, where it landed. */
@@ -80,19 +81,24 @@ export const useGameStore = create<GameStore>()(
           set({ setup: { ...get().setup, ...patch } });
         },
         start: (config) => {
+          // Without the names: the log is meant to be passed on.
+          note('host', 'game', { ...config, players: config.players.length });
           set({ config, darts: [], ...derive(config, []) });
         },
         throwDart: (dart) => {
           const { game, darts } = get();
           if (!game || game.winner !== null) return;
+          note('host', 'entered', { n: darts.length + 1, ...dart });
           setDarts([...darts, dart]);
         },
         correct: (index, dart) => {
           const { config, darts } = get();
           if (!config) return;
+          note('host', 'corrected', { n: index + 1, from: darts[index], to: dart });
           setDarts(correctDart(config, darts, index, dart));
         },
         undo: () => {
+          note('host', 'undone', { n: get().darts.length });
           setDarts(get().darts.slice(0, -1));
         },
         rematch: () => {

@@ -55,6 +55,8 @@ export const de: Messages = {
     stop: 'Kamera aus',
     record: 'Aufnehmen',
     stopRecording: 'Aufnahme beenden',
+    shareLog: 'Protokoll teilen',
+    shareLogHint: 'Was die Kameras gesehen haben und was gezählt wurde, als Text ohne Bilder und Namen.',
     recording: {
       video: 'Video teilen',
       videoAgain: 'Video nochmal teilen',

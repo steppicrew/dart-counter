@@ -6,7 +6,7 @@ import { CameraFailure, FrameGrabber, keepAwake, openCamera, setZoom, type Camer
 import { loadCalibration } from '../../storage/calibration.ts';
 import type { CameraState } from '../../protocol/messages.ts';
 import type { DetectorEvent, DetectorStatus } from '../../vision/detector.ts';
-import { project, type Homography } from '../../vision/homography.ts';
+import { project, viewAngleDeg, type Homography } from '../../vision/homography.ts';
 import type { FromWorker, ToWorker } from '../../vision/worker.ts';
 import { MAX_RECORDING_MS, Recorder, type Recording } from './recorder.ts';
 import { RecordingFiles } from './RecordingFiles.tsx';
@@ -28,7 +28,7 @@ type Phase =
  * The phone's own camera as a scorer: open it, align the board, then report every
  * dart and takeout through `onEvent`.
  */
-export function CameraPanel({ waiting, autoStart = false, tools = true, small = false, onEvent, onState }: {
+export function CameraPanel({ waiting, autoStart = false, tools = true, small = false, onEvent, onState, onLog }: {
   waiting: boolean;
   /** Show the buttons for the camera itself. */
   tools?: boolean;
@@ -38,6 +38,8 @@ export function CameraPanel({ waiting, autoStart = false, tools = true, small = 
   autoStart?: boolean;
   onEvent: (e: DetectorEvent) => void;
   onState: (s: CameraState) => void;
+  /** Something worth a line in the log, see `storage/diary.ts`. */
+  onLog: (what: string, data: object) => void;
 }) {
   const { t } = useTranslation();
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -58,6 +60,10 @@ export function CameraPanel({ waiting, autoStart = false, tools = true, small = 
   useEffect(() => {
     onEventRef.current = onEvent;
   }, [onEvent]);
+  const onLogRef = useRef(onLog);
+  useEffect(() => {
+    onLogRef.current = onLog;
+  }, [onLog]);
 
   // One effect owns the stream: whatever ends it, the camera light goes out.
   useEffect(() => {
@@ -117,6 +123,10 @@ export function CameraPanel({ waiting, autoStart = false, tools = true, small = 
     };
     post({ type: 'start', homography: watching.homography, kind: watching.kind });
 
+    const { homography, kind, width, height } = watching;
+    onLogRef.current('aligned', { kind, width, height, angle: viewAngleDeg(homography), homography });
+    let logged = '';
+
     const grabber = new FrameGrabber();
     let timer = 0;
     const next = () => {
@@ -139,6 +149,12 @@ export function CameraPanel({ waiting, autoStart = false, tools = true, small = 
       setStatus(data.status);
       setReading(data);
       recorderRef.current?.log(data);
+      // The same finding again and again is worth one line.
+      if (data.seen && data.seen !== logged) {
+        logged = data.seen;
+        const { seen, status, changedMm2, motion } = data;
+        if (seen !== 'same') onLogRef.current('saw', { seen, status, changedMm2, motion, ...(data.events.length > 0 && { homography: data.homography }) });
+      }
       for (const event of data.events) onEventRef.current(event);
       next();
     };

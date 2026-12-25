@@ -177,3 +177,8 @@
     color: vars.$color-text-muted;
   }
 }
+
+.share-log {
+  display: grid;
+  gap: vars.$space * 0.5;
+}

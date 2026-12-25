@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { keepAwake } from '../../camera/camera.ts';
+import { compact, note } from '../../storage/diary.ts';
 import type { CameraState } from '../../protocol/messages.ts';
 import { Peer } from '../../transport/peer.ts';
 import type { Signal } from '../../transport/signal.ts';
 import { CameraPanel } from '../camera/CameraPanel.tsx';
 import { QrCode } from './QrCode.tsx';
 import { QrScanner } from './QrScanner.tsx';
+import { ShareLog } from '../ShareLog.tsx';
 import { useCameraStream } from './useCameraStream.ts';
 import './link.scss';
 
@@ -43,6 +45,7 @@ export function JoinScreen({ offer, onLeave }: { offer: Signal | null; onLeave: 
         },
         onAlive: (now) => {
           setAlive(now);
+          note('own', now ? 'connected to host' : 'lost host');
           if (!now) return;
           // The host may have missed changes while the connection was down.
           peer.send({ v: 1, type: 'state', state: stateRef.current });
@@ -67,7 +70,13 @@ export function JoinScreen({ offer, onLeave }: { offer: Signal | null; onLeave: 
     else setStep('scan');
   };
 
+  /** Into this phone's log and the host's, so that either tells what this camera saw. */
+  const onLog = useCallback((what: string, data: object) => {
+    note('own', what, data);
+    peerRef.current?.send({ v: 1, type: 'log', what, data: compact(data) });
+  }, []);
   const onState = useCallback((state: CameraState) => {
+    note('own', 'state', { state });
     stateRef.current = state;
     peerRef.current?.send({ v: 1, type: 'state', state });
   }, []);
@@ -102,8 +111,13 @@ export function JoinScreen({ offer, onLeave }: { offer: Signal | null; onLeave: 
             autoStart
             waiting={waiting}
             onState={onState}
-            onEvent={(event) => peerRef.current?.send({ v: 1, type: 'event', event })}
+            onLog={onLog}
+            onEvent={(event) => {
+              note('own', 'report', event);
+              peerRef.current?.send({ v: 1, type: 'event', event });
+            }}
           />
+          <ShareLog />
         </>
       )}
       {(step === 'failed' || (step === 'linked' && !alive)) && (
