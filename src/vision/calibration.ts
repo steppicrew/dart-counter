@@ -43,6 +43,9 @@ interface EdgePoint {
 
 const minus = (a: Rgb, b: Rgb): Rgb => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 
+/** Half the width of the black web of an electronic board, between two fields: a light field begins this far beside the wire. */
+const HALF_WEB_MM = 2.1;
+
 const EDGES: Record<BoardKind, readonly EdgePoint[]> = { steel: steelEdges(), electronic: electronicEdges() };
 
 function steelEdges(): EdgePoint[] {
@@ -77,8 +80,7 @@ function steelEdges(): EdgePoint[] {
 /**
  * Electronic boards come in many colours, often without red and green. What they share is
  * light and dark fields in turn, and rings that look dark because of the thick plastic
- * between the fields. The ring edges are measured on a G-40C, scaled so that the middle
- * of the rings is where the steel board has it.
+ * between the fields. Measured on a photo of a G-40C.
  */
 function electronicEdges(): EdgePoint[] {
   const edges: EdgePoint[] = [];
@@ -88,7 +90,7 @@ function electronicEdges(): EdgePoint[] {
     if (i % 2 === 1) {
       for (const offset of [-5, -2.5, 0, 2.5, 5]) {
         const dir = polarToBoard(1, mid + offset);
-        for (const [r, change] of [[93.3, darker], [112.7, lighter], [156.3, darker]] as const) {
+        for (const [r, change] of [[94.1, darker], [111.2, lighter], [156.9, darker]] as const) {
           edges.push({ x: dir.x * r, y: dir.y * r, nx: dir.x, ny: dir.y, change });
         }
       }
@@ -96,7 +98,9 @@ function electronicEdges(): EdgePoint[] {
     const wire = mid + SEGMENT_ANGLE_DEG / 2;
     const n = polarToBoard(1, wire + 90);
     for (const r of [45, 55, 65, 75, 85, 120, 130, 140, 150]) {
-      edges.push({ ...polarToBoard(r, wire), nx: n.x, ny: n.y, change: i % 2 === 0 ? lighter : darker });
+      const p = polarToBoard(r, wire);
+      const side = i % 2 === 0 ? HALF_WEB_MM : -HALF_WEB_MM;
+      edges.push({ x: p.x + n.x * side, y: p.y + n.y * side, nx: n.x, ny: n.y, change: i % 2 === 0 ? lighter : darker });
     }
   }
   return edges;

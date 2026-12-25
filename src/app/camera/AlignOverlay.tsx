@@ -5,6 +5,8 @@ import type { BoardKind } from '../../board/electronic.ts';
 import { FrameGrabber, listCameras, setZoom, zoomRange, type CameraChoice } from '../../camera/camera.ts';
 import { loadCalibration, saveCalibration } from '../../storage/calibration.ts';
 import { HANDLE_POINTS, refineHomography } from '../../vision/calibration.ts';
+import type { Found } from '../../vision/findBoard.ts';
+import type { FindRequest } from '../../vision/findWorker.ts';
 import { fitHomography, project, viewAngleDeg, type Homography, type Point } from '../../vision/homography.ts';
 import { BoardOutline } from './BoardOutline.tsx';
 import { WHOLE_PICTURE, type View } from './view.ts';
@@ -55,6 +57,8 @@ export function AlignOverlay({ stream, videoRef, bar, view, style, onView, onCam
   const [handles, setHandles] = useState<Point[]>([]);
   const [kind, setKind] = useState<BoardKind>('steel');
   const [active, setActive] = useState<number | null>(null);
+  /** Whose points these are. Nobody placed the default ones, so they can't be trusted. */
+  const [placed, setPlaced] = useState<'default' | 'saved' | 'found' | 'user'>('default');
   const [failed, setFailed] = useState(false);
   const [cameras, setCameras] = useState<CameraChoice[]>([]);
   const [zoom, setZoomState] = useState(() => zoomRange(stream));
@@ -86,6 +90,7 @@ export function AlignOverlay({ stream, videoRef, bar, view, style, onView, onCam
       const same = saved?.width === width && saved.height === height && (!saved.camera || saved.camera === camera);
       setPicture({ width, height });
       setHandles(same ? saved.handles : defaultHandles(width, height));
+      setPlaced(same ? 'saved' : 'default');
       if (saved) setKind(saved.kind);
       // Some browsers know the zoom only once the picture runs.
       setZoomState(zoomRange(stream));
@@ -100,6 +105,38 @@ export function AlignOverlay({ stream, videoRef, bar, view, style, onView, onCam
       video.removeEventListener('resize', onResize);
     };
   }, [videoRef, stream, camera]);
+
+  // Look for the board until it is found or the user takes over.
+  const searching = picture !== null && (placed === 'default' || placed === 'saved');
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!searching || !video) return;
+    const worker = new Worker(new URL('../../vision/findWorker.ts', import.meta.url), { type: 'module' });
+    const grabber = new FrameGrabber();
+    let timer = 0;
+    const look = () => {
+      const image = grabber.grab(video);
+      if (!image) {
+        timer = window.setTimeout(look, 300);
+        return;
+      }
+      const data = image.data.buffer;
+      worker.postMessage({ data, width: image.width, height: image.height } satisfies FindRequest, [data]);
+    };
+    worker.onmessage = ({ data: found }: MessageEvent<Found | null>) => {
+      if (found) {
+        setHandles(HANDLE_POINTS.map((p) => project(found.h, p.x, p.y)));
+        setKind(found.kind);
+        setPlaced('found');
+        setFailed(false);
+      } else timer = window.setTimeout(look, 500);
+    };
+    look();
+    return () => {
+      window.clearTimeout(timer);
+      worker.terminate();
+    };
+  }, [searching, videoRef]);
 
   const activePoint = active === null ? undefined : handles[active];
   useEffect(() => {
@@ -171,6 +208,7 @@ export function AlignOverlay({ stream, videoRef, bar, view, style, onView, onCam
     const handle = handles[index];
     if (handle && (distances[index] ?? Infinity) < GRAB_PX * at.perPixel) {
       setActive(index);
+      setPlaced('user');
       // Grabbing beside the centre must not make the handle jump, and keeps it visible beside the finger.
       gesture.current = { type: 'drag', pointer: e.pointerId, index, dx: handle.x - at.x, dy: handle.y - at.y, before: handles };
     } else gesture.current = { type: 'pan', pointer: e.pointerId, from: p, view };
@@ -216,7 +254,7 @@ export function AlignOverlay({ stream, videoRef, bar, view, style, onView, onCam
     void setZoom(stream, value);
   };
 
-  const accept = (h: Homography, points: Point[]) => {
+  const accept = (h: Homography, points: Point[], kind: BoardKind) => {
     void saveCalibration({ width, height, handles: points, kind, ...(camera && { camera }), ...(zoom && { zoom: zoom.value }) });
     onDone({ homography: h, kind, width, height });
   };
@@ -224,9 +262,17 @@ export function AlignOverlay({ stream, videoRef, bar, view, style, onView, onCam
   const finish = () => {
     const video = videoRef.current;
     const image = video && new FrameGrabber().grab(video);
-    const refined = homography && image && refineHomography(image, homography, kind);
-    if (refined) accept(refined.h, HANDLE_POINTS.map((p) => project(refined.h, p.x, p.y)));
-    else setFailed(true);
+    if (!homography || !image) return;
+    for (const k of [kind, ...KINDS.filter((other) => other !== kind)]) {
+      const refined = refineHomography(image, homography, k);
+      if (refined) {
+        accept(refined.h, HANDLE_POINTS.map((p) => project(refined.h, p.x, p.y)), k);
+        return;
+      }
+    }
+    // Points that somebody placed are good enough to start with.
+    if (placed === 'default') setFailed(true);
+    else accept(homography, handles, kind);
   };
 
   const tooFlat = homography !== null && viewAngleDeg(homography) < MIN_VIEW_ANGLE_DEG;
@@ -266,7 +312,7 @@ export function AlignOverlay({ stream, videoRef, bar, view, style, onView, onCam
         createPortal(
           <>
             <p role={failed ? 'alert' : undefined} className={failed ? 'camera-error' : undefined}>
-              {failed ? t('camera.align.failed') : t('camera.align.hint')}
+              {t(`camera.align.${failed ? 'failed' : searching ? 'searching' : placed === 'found' ? 'found' : 'hint'}`)}
             </p>
             <div className="camera-buttons">
               {KINDS.map((k) => (
@@ -290,9 +336,6 @@ export function AlignOverlay({ stream, videoRef, bar, view, style, onView, onCam
                 <input type="range" min={zoom.min} max={zoom.max} step={zoom.step} value={zoom.value} onChange={(e) => { changeZoom(Number(e.target.value)); }} />
                 <span>{zoom.value.toFixed(1)}×</span>
               </label>
-            )}
-            {failed && homography && (
-              <button type="button" onClick={() => { accept(homography, handles); }}>{t('camera.align.anyway')}</button>
             )}
             <div className="camera-buttons">
               <button type="button" onClick={onCancel}>{t('play.cancel')}</button>
