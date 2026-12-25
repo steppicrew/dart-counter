@@ -2,7 +2,13 @@
 
 "Doublecheck" is the working title of the app, used in every user-visible place (manifest, title, store listing). It is a brand name and is not translated. The GitHub repo is still called `dart-counter`.
 
-Milestones 1 and 2 are done. Live scoring with one camera (4) scores the two real videos we have correctly (an electronic G-40C, 2026-12-25: two darts, a bounce-out and a takeout; three darts of which one knocks another). Pairing by QR code (5) and multi-camera fusion (6) work in Chromium on synthetic frames. Live scoring on iPhone Safari and a real phone hotspot are not confirmed yet. Read this file in full before you write any code, and keep it up to date as decisions change.
+**Status, 2026-12-25.** The app is public (see "Public deployment") and does: X01 with manual scoring, live scoring with one camera, several camera phones paired by QR code, steel and electronic boards, recordings and a log for finding errors. What is confirmed how:
+
+- **Real board, replayed:** the two videos we have of an electronic G-40C are scored correctly (two darts, a bounce-out and a takeout; three darts of which one knocks another).
+- **Real phones:** pairing two phones worked. The scoring errors of that test are fixed, but the fixes are only tested in Chromium and on synthetic frames so far.
+- **Not confirmed:** a phone hotspot, and a real steel-tip board.
+
+Read this file in full before you write any code, and keep it up to date as decisions change.
 
 ## Commands
 
@@ -18,7 +24,7 @@ pnpm preview --port 5173 # serve dist/; the service worker only runs here, not i
                          # (4173, preview's default, is used by another project's session)
 pnpm lint
 pnpm test                # vitest, all pure-TS tests
-pnpm test:vision         # detector and fusion accuracy on synthetic darts (about 1 min)
+pnpm test:vision         # detector and fusion accuracy on synthetic darts (a few minutes)
 pnpm vitest run src/board/geometry.test.ts -t "radial wires"   # one file / one test name
 pnpm brand               # regenerate icons + store graphics (needs Inkscape and the Fira Sans font)
 ```
@@ -30,10 +36,10 @@ Run `pnpm lint`, `pnpm test` and `pnpm build` before every commit. TypeScript st
 An app that watches a dart board (steel-tip, or an electronic soft-tip board) with one or more phone cameras and scores each dart automatically.
 
 - **Main product: a PWA** that runs on Android (Chrome) and iPhone (Safari, "Add to Home Screen").
-- **Multi-camera:** any number of phones look at the board from different angles. **Three is the target setup** (about 120° apart around the board), two (about 90° apart) the minimum, and one still works in photo mode. More than three is allowed but gains little. Each phone detects darts in its own view and sends only the result to one **host** phone, which combines the views and keeps score.
+- **Multi-camera:** any number of phones look at the board from different angles. **Three is the target setup** (about 120° apart around the board), two (about 90° apart) are clearly better than one, and one works too. More than three is allowed but gains little. Each phone detects darts in its own view and sends only the result to one **host** phone, which combines the views and keeps score.
 - **Works without internet:** phones connect peer-to-peer over local Wi-Fi or a phone hotspot (WebRTC, QR-code handshake, no server).
 - **Android-only option:** a thin native Android build (Capacitor) that can also connect phones via **Google Nearby Connections**, for setups with no Wi-Fi and no hotspot.
-- **Single-camera fallback:** one phone, "take a photo after each throw" mode.
+- **One phone is enough to play:** it is host and camera at once. (This replaced the planned "take a photo after each throw" mode.)
 
 ### Non-goals for v1
 
@@ -43,12 +49,12 @@ An app that watches a dart board (steel-tip, or an electronic soft-tip board) wi
 ## Stack
 
 - **Vite + TypeScript** (strict mode), **React 19** UI with **Zustand** for app state. Vision, transport and game logic are framework-free TypeScript; React only lives in `src/app/`.
-- **vite-plugin-pwa** (Workbox): manifest, offline cache of the whole app including WASM and models.
+- **vite-plugin-pwa** (Workbox): manifest, offline cache of the whole app.
 - Image processing is **plain TypeScript in a Web Worker** (`src/vision/`), not OpenCV.js: what is needed is small, it runs in Vitest unchanged, and it saves about 10 MB of offline cache. Reconsider if the accuracy pass needs more. Later, an optional dart-tip keypoint model with **ONNX Runtime Web** (WASM / WebGPU).
 - **WebRTC DataChannels** for phone-to-phone messages. **QR codes**: generate with `qrcode`, scan with `jsqr` on every phone (Safari has no `BarcodeDetector`, and one path is easier to test).
-- **Capacitor** for the Android build, with a small custom **Kotlin plugin** wrapping Nearby Connections.
-- **IndexedDB** (`idb` or Dexie) for calibration per device, settings and game history.
-- **Vitest** (unit), **Playwright** (end-to-end, including two browser contexts talking over WebRTC).
+- Planned: **Capacitor** for the Android build, with a small custom **Kotlin plugin** wrapping Nearby Connections.
+- **IndexedDB** through `idb-keyval` for the running game, the last alignment and the log. The language is in `localStorage`.
+- **Vitest** for tests. There are no end-to-end tests in the repository; browser checks (also two contexts talking over WebRTC) were done with throwaway **Playwright** scripts, see the end of "How single-camera live mode works".
 - Package manager: `pnpm`.
 
 **Follows the global `typescript-react-style` skill, except for the package manager:** use pnpm, not Yarn PnP. Capacitor's Android Gradle files reference `node_modules/@capacitor/...` paths directly, which PnP does not provide.
@@ -74,17 +80,17 @@ Coordinate system, as seen from the front of the board: origin at the bull, **+y
 
 ```
 src/
-  app/          React screens: Setup, Pair, Calibrate, Play, History, Settings
-  board/        Geometry + scoreAt() (pure)
-  game/         X01 (301/501, double-out, bust rules), Cricket later (pure, no DOM)
-  camera/       getUserMedia handling, frame grabbing, wake lock, torch/focus where supported
-  vision/       Worker: calibration homography, change detection, dart + tip detection
-  fusion/       Host-side: group per-camera reports into one throw, combine positions
-  transport/    PeerTransport interface + implementations (see below)
-  protocol/     Message types and versioning, shared by all transports
-  storage/      IndexedDB wrapper
-android/        Capacitor Android project + Nearby plugin (added in a later milestone)
-tests/fixtures/ Recorded frames per camera + labelled dart positions
+  app/          React screens: setup, play, joining as a camera; app/camera and app/link belong to them
+  board/        Geometry + scoreAt(), electronic boards, near-wire check (pure)
+  game/         X01 (301/501, in and out rules, bust), checkout routes, autoScore (pure, no DOM)
+  camera/       getUserMedia, frame grabbing, zoom, choice of camera, wake lock
+  vision/       Workers: finding the board, alignment, following movement, dart + tip detection
+  fusion/       Host-side: group per-camera reports into one throw, combine positions (pure)
+  transport/    WebRTC peer and the QR code's content
+  protocol/     Message types and their validation
+  storage/      IndexedDB: game, alignment, log
+  i18n/         German and English
+scripts/        brand.ts: icons and store graphics
 ```
 
 ### Roles
@@ -92,17 +98,12 @@ tests/fixtures/ Recorded frames per camera + labelled dart positions
 - **Host:** runs game logic and fusion, shows the scoreboard. Can also be a camera.
 - **Camera:** runs capture + vision, sends detection reports to the host. A phone can be host and camera at the same time.
 
-### Calibration (once per camera position)
+### From picture to score
 
-1. The camera phone shows its live view. The user taps the bull and four fixed points on the double ring (for example the 20/1, 6/10, 3/19, 11/14 wires), or the app finds them automatically later.
-2. Compute the homography from image pixels to board millimetres. Store it per device. Recalibrate if the phone moves (detect with a drift check on board features).
-
-### Detection on each camera
-
-1. Keep a reference frame of the board. After motion stops (board stable for around 300 ms), diff against the reference.
-2. A new blob of the right size and shape = new dart. Estimate its axis and take the **tip**: the point of the blob where it meets the board surface.
-3. The tip lies on the board plane, so the homography maps it straight to board millimetres. Send `{ throwSeq?, cameraId, tMs, xMm, yMm, confidence, occlusionHint }` to the host.
-4. A large change across the board = darts being pulled out. Send `takeout` and reset the reference after it settles.
+1. **Align** (once per camera position): the app finds the board, or the user drags five points. That gives a homography from board millimetres to picture pixels, saved per phone as the starting point for the next time.
+2. **Detect**, on each camera: compare the still board with how it looked before. A new dart gives `{ type: 'dart', xMm, yMm, axisX, axisY, confidence }`, its **tip** in millimetres on the standard board and the direction the dart lies in. Only the tip counts, never the fields the dart covers. When all darts are gone: `{ type: 'takeout' }`.
+3. **Fuse**, on the host: reports of all cameras become one stream of darts and takeouts.
+4. **Score**: `scoreAt` and the rules of the game.
 
 ### How single-camera live mode works today
 
@@ -140,8 +141,8 @@ Handled in `game/autoScore.ts` and `PlayScreen`:
 - With **three or more** cameras, one that contradicts the others is dropped. With **two** that contradict each other, the crossing of their lines counts if it is close to one of the tips (the other took the wrong end), else the more confident camera. Never the average, and always flagged `unsure` for one-tap correction. So is every throw near a wire.
 - A **takeout** counts when all cameras that saw darts report it, or half of them after 2 s.
 - Cameras exactly opposite each other see the dart on nearly the same line and gain little. About 90° apart is best for two.
-- `fusion/accuracy.test.ts` compares camera sets (`pnpm test:vision` prints them). 60 synthetic darts, 2026-12-24: one camera 88 % right score, two opposite 92 %, two at about 120° 100 %, three 98 %.
-- The user can always tap the board image to correct a dart. Saving corrections as training data is still to do.
+- `fusion/accuracy.test.ts` compares camera sets (`pnpm test:vision` prints them). 60 synthetic darts on a steel board, 2026-12-25: one camera 90 % right score, two opposite 90 %, two at about 120° 100 %, three 98 %. On an electronic board one camera gets 85 % and two get 93 % (`electronic.test.ts`).
+- The user can always tap the board image to correct a dart. Corrections are in the log.
 
 ### Transport layer
 
@@ -151,7 +152,7 @@ Today there is one implementation, `Peer` in `transport/peer.ts`: one WebRTC con
 - `webrtc`: default, works in the PWA on Android and iPhone, and mixed.
 - `nearby`: only available in the Capacitor Android build. Feature-detect with `Capacitor.isNativePlatform()` and the plugin's presence.
 
-Messages are small JSON (a few hundred bytes per throw), with a `v` protocol version field. Images are never sent during play, only optionally during calibration preview.
+Messages are small JSON (a few hundred bytes per throw), with a `v` protocol version field. Types: `ping`, `state`, `event`, `log` (camera to host) and `turn` (host to camera). Unknown messages are ignored, so an older version keeps working when a type is added. Images are never sent.
 
 ### WebRTC without internet (QR handshake)
 
@@ -159,11 +160,11 @@ Messages are small JSON (a few hundred bytes per throw), with a `v` protocol ver
 - Handshake: host shows a QR with its offer, the camera scans it and shows a QR with its answer, the host scans that. The offer QR is a link (`#join=…`), so the phone's own camera app opens the app directly. `transport/signal.ts` sends only the parts of the SDP that differ (about 170 characters with the link) and fills in the rest from a template. An invitation works once.
 - Keep a camera stream open **while** creating the peer connection. Chrome and Safari only expose real local IP candidates (instead of `.local` mDNS names) after media permission is granted, and mDNS may not resolve on a phone hotspot.
 - One DataChannel per camera, ordered + reliable. Both sides ping every 2 s; after 7 s of silence the camera counts as lost and fusion stops waiting for it. Show a clear "camera lost" state with a re-pair button.
-- Still to test: home Wi-Fi, Android hotspot, iPhone Personal Hotspot, with Android + iPhone mixed. Some hotspots isolate clients from each other; document which ones work.
+- Two real phones were paired on 2026-12-25. Still to test systematically: home Wi-Fi, Android hotspot, iPhone Personal Hotspot, with Android + iPhone mixed. Some hotspots isolate clients from each other; document which ones work.
 
-### Nearby Connections (Android build only)
+### Nearby Connections (Android build only, not started)
 
-- A PWA cannot use Nearby Connections. The Android build is the same web app wrapped with **Capacitor**, plus a custom Capacitor plugin in Kotlin (`android/.../NearbyPlugin.kt`) that exposes advertise, discover, connect, send bytes and events to JavaScript. `NearbyTransport` implements `PeerTransport` on top of it.
+- A PWA cannot use Nearby Connections. The Android build is the same web app wrapped with **Capacitor**, plus a custom Capacitor plugin in Kotlin (`android/.../NearbyPlugin.kt`) that exposes advertise, discover, connect, send bytes and events to JavaScript. `NearbyTransport` implements the interface extracted from `Peer`.
 - Use `Strategy.P2P_STAR` (host advertises, cameras discover and connect). Send messages as `BYTES` payloads.
 - Handle runtime permissions per Android version (Bluetooth scan/advertise/connect, `NEARBY_WIFI_DEVICES` on Android 13+, location on older versions). Check the current Nearby Connections docs for the exact list.
 - The Android build also keeps WebRTC, so an Android app user can still play with iPhone users over Wi-Fi or hotspot.
@@ -172,19 +173,21 @@ Messages are small JSON (a few hundred bytes per throw), with a `v` protocol ver
 ### iPhone / Safari limits to design around
 
 - Less camera control (focus, exposure, frame rate) than on Android. Use what `getCapabilities()` offers and degrade gracefully.
-- Use the Screen Wake Lock API to keep camera phones awake, and show a warning if it is unavailable.
+- Use the Screen Wake Lock API to keep camera phones awake (`keepAwake`). A warning where it is unavailable is still to do.
 - Camera stops when the PWA goes to background. Detect this and show "camera paused" on the host.
 
 ## Testing without an iPhone or a dart board
 
-The owner has an Android phone, but **no iPhone and no dart board**. Plan for that:
+The owner has an Android phone, but **no iPhone and no dart board**. A contributor tests the public version with an iPhone, an Android phone and an electronic board (G-40C). Every round with them takes time, so find as much as possible without:
 
-- **iPhone:** only friends can test, so iPhone checks are rare and batched at milestone ends. Until then, use Playwright's WebKit engine for layout and logic (it does not cover the camera, PWA install or iOS Safari quirks), and stick to well-supported APIs with feature detection. A **Diagnostics screen** lists what the device supports (camera constraints and capabilities, `BarcodeDetector`, Wake Lock, WebRTC ICE candidate types, standalone mode, storage) with a "copy report" button, so a friend can send one block of text instead of describing what they saw. iPhone testers need the app on a public HTTPS URL (static hosting), not a LAN dev server.
-- **No board:** milestones 1, 2, 5 and the game logic need no board. For vision work (3, 4, 6), generate **synthetic fixtures**: render the board from `board/geometry.ts`, add dart images at known positions, warp it with known camera homographies, and add blur, noise, lighting changes and shadows. This gives exact ground truth, so `pnpm test:vision` can measure error in mm. A printed full-size board (paper, 451 mm) on a wall is the cheap step towards real images. Real-board fixtures (from a bought board or a friend's) are still needed before milestone 7.
+- **Something was counted wrongly:** ask for the host's log ("More" > "Share log") after the player corrected the dart. If that isn't enough, ask for a recording (video and text file) from each phone, and replay it through `findBoard` and `Detector`.
+
+- **iPhone:** only friends can test, so iPhone checks are rare and batched at milestone ends. Until then, use Playwright's WebKit engine for layout and logic (it does not cover the camera, PWA install or iOS Safari quirks), and stick to well-supported APIs with feature detection. A diagnostics screen (what the device supports, with a "copy report" button) was planned and is not built. iPhone testers need the app on a public HTTPS URL (static hosting), not a LAN dev server.
+- **No board:** `vision/testing/render.ts` draws **synthetic frames**: the board with darts at known positions, seen by a known camera, with noise, lighting changes and shadows. This gives exact ground truth, so `pnpm test:vision` can measure error in mm. Real boards still show what the renderer doesn't: the holes in electronic fields, swinging and knocked darts, motion blur. A printed full-size board (paper, 451 mm) on a wall is a cheap step towards real images of a steel-tip board. Real recordings can't be committed (see "Recording"), so what they teach has to become a synthetic test.
 
 ## Public deployment (GitHub Pages)
 
-`.github/workflows/pages.yml` lints, tests, builds and publishes every push to `main` to https://steppicrew.github.io/dart-counter/. A repository admin must once set Settings > Pages > Source to "GitHub Actions"; until then the workflow fails at `configure-pages`.
+`.github/workflows/pages.yml` lints, tests, builds and publishes every push to `main` to https://steppicrew.github.io/dart-counter/. A merge to `main` is therefore a release. Nothing checks pull requests, so run lint, tests and build before merging. (Settings > Pages > Source is set to "GitHub Actions"; only a repository admin can change that.)
 
 - The site lives under `/dart-counter/`. Only the workflow passes `--base`, so dev and preview stay at `/`. Never hard-code root paths such as `/icon.svg` in TypeScript; use `import.meta.env.BASE_URL`.
 - To check that build locally: `pnpm build --base /dart-counter/`, then `pnpm preview --base /dart-counter/ --port 5173`.
@@ -225,14 +228,14 @@ adb -s $P reverse --remove tcp:5173; adb -s $P forward --remove tcp:9333
 
 ## Milestones
 
-1. **Skeleton:** Vite + React + TS PWA, installable and offline on Android (iPhone checked by friends later). `board/` geometry and `scoreAt()` with tests. `game/` X01 with tests.
-2. **Manual scoring:** tap the board to enter darts. Already a usable scoreboard.
-3. **Single camera, photo mode:** calibrate by tapping, then "take photo after each throw", detect the new dart by diffing against the previous photo, score it, tap to correct.
-4. **Single camera, live mode:** continuous frames, motion-settle detection, takeout detection.
-5. **Transport + pairing:** `PeerTransport`, `local` and `webrtc` implementations, QR handshake, host/camera roles, reconnect. Test over a phone hotspot without internet.
-6. **Multi-camera fusion** on the host, with per-camera debug views.
-7. **Accuracy pass:** record fixtures from real boards, measure accuracy per segment area (especially treble 20 cluster), tune. Add an ONNX tip-detection model only if classic CV is not good enough.
-8. **Android build:** Capacitor wrapper, Nearby plugin, `NearbyTransport`, transport picker in Setup. Set this up for device testing from the start (read the global `android-device-testing` skill first): the debug build uses an `applicationIdSuffix ".debug"` so it installs next to a release build, and screens are reached through a navigation backdoor that exists only in debug builds (an intent extra read in `src/debug`, a no-op twin in `src/release`, never a runtime flag). Capacitor's default template has neither.
+1. **Skeleton** (done): PWA, `board/` geometry and `scoreAt()`, X01.
+2. **Manual scoring** (done): tap the board to enter darts.
+3. **Single camera, photo mode** (dropped): live mode made it unnecessary.
+4. **Single camera, live mode** (done, being improved with tests on a real board).
+5. **Transport + pairing** (done over WebRTC). Open: a phone hotspot without internet.
+6. **Multi-camera fusion** (done). Open: confirming the fixes with several real phones. Per-camera debug views were replaced by the log.
+7. **Accuracy pass** (next): use recordings and logs from real boards, measure accuracy per segment area (especially treble 20 cluster), tune. Add an ONNX tip-detection model only if classic CV is not good enough.
+8. **Android build:** Capacitor wrapper, Nearby plugin, `NearbyTransport`, transport interface, transport picker in Setup. Set this up for device testing from the start (read the global `android-device-testing` skill first): the debug build uses an `applicationIdSuffix ".debug"` so it installs next to a release build, and screens are reached through a navigation backdoor that exists only in debug builds (an intent extra read in `src/debug`, a no-op twin in `src/release`, never a runtime flag). Capacitor's default template has neither.
 9. Cricket and other games, statistics, history export.
 
 ## Languages (i18n)
@@ -252,8 +255,8 @@ German and English, via i18next + react-i18next, both bundled (offline, no loadi
 - TypeScript strict. `board/`, `game/`, `fusion/` and `protocol/` have no DOM or camera dependency, so they run in Vitest without a browser.
 - All board positions are in millimetres in the board coordinate system (origin at the bull, +y towards 20, +x towards 6; see Board geometry). Pixels only exist inside `camera/` and `vision/`.
 - Every protocol message is a typed, versioned union in `protocol/`. Validate incoming messages; never trust a peer blindly.
-- Check vision changes with `pnpm test:vision`, which prints hit rate and mean position error in mm (synthetic frames for now; real ones go to `tests/fixtures/`).
+- Check vision changes with `pnpm test:vision`, which prints hit rate and mean position error in mm (synthetic frames only).
 - Camera access needs a secure context. On the owner's Android phone use `adb reverse` and `http://localhost:5173` (localhost counts as secure, no certificate needed; see "Testing on the owner's phone"). Other phones on the LAN use `pnpm dev:https` (self-signed via `@vitejs/plugin-basic-ssl`; accept the warning once). A locally trusted CA such as mkcert does not help here, because every phone would need the CA installed.
-- Test on the owner's Android phone before calling a milestone done. iPhone testing is batched (see below).
+- Test on the owner's Android phone before calling a milestone done. iPhone testing is batched (see "Testing without an iPhone or a dart board").
 - No analytics and no runtime network requests other than peer connections and loading the app.
 - Commit small, with clear messages. Keep this file updated when an architecture decision changes.
