@@ -7,6 +7,39 @@
   max-width: 40rem;
   margin: 0 auto;
   padding: vars.$space;
+
+  // Everything on one screen: the camera's picture takes what the rest leaves over.
+  &.is-watching {
+    box-sizing: border-box;
+    height: 100dvh;
+    padding-top: calc(env(safe-area-inset-top) + #{vars.$space});
+    padding-bottom: calc(env(safe-area-inset-bottom) + #{vars.$space});
+    overflow: auto;
+
+    > * {
+      flex: none;
+    }
+
+    .camera:not(.is-small) {
+      flex: 1 0 200px;
+    }
+
+    .camera:not(.is-small) .camera-stage {
+      flex: 1;
+      aspect-ratio: auto;
+      max-height: none;
+    }
+
+    // Leaves room for everything else, so that the buttons stay in view.
+    .board {
+      align-self: center;
+      width: max(250px, min(100%, 100dvh - 390px));
+    }
+
+    .scoreboard-remaining {
+      font-size: 1.375rem;
+    }
+  }
 }
 
 .scoreboard {
@@ -103,6 +136,10 @@
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: vars.$space;
+
+  .is-wide {
+    grid-column: 1 / -1;
+  }
 
   .danger {
     border-color: vars.$color-danger;

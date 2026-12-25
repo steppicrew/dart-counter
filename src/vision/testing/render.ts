@@ -146,8 +146,10 @@ export class Scene {
       this.polygon(data, [corner(112, -2), corner(122, -w), corner(150, -w), corner(150, w), corner(122, w), corner(112, 2)], d.flight, cover);
     }
     this.capsule(data, place(at(80)), place(at(115)), 2.5, [70, 70, 75], cover);
-    this.capsule(data, place(at(30)), place(at(80)), 3.4, d.body, cover);
-    this.capsule(data, place(at(0)), place(at(30)), 1.15, [135, 135, 140], cover);
+    this.capsule(data, place(at(this.cam.grey ? 15 : 30)), place(at(80)), 3.4, d.body, cover);
+    // Steel point, or the black plastic one of a soft-tip dart.
+    if (this.cam.grey) this.capsule(data, place(at(0)), place(at(15)), 1.3, [22, 22, 24], cover);
+    else this.capsule(data, place(at(0)), place(at(30)), 1.15, [135, 135, 140], cover);
     for (const [o, a] of cover ?? []) for (let c = 0; c < 3; c++) data[o + c] = (data[o + c] ?? 0) * (1 - 0.4 * a);
   }
 
@@ -238,14 +240,16 @@ function greyColour(x: number, y: number): Vec {
   const r = Math.hypot(x, y);
   if (r > RADII.board) return [185, 170, 150];
   const deg = ((Math.atan2(x, y) * 180) / Math.PI + 369) % 18;
-  if (r < 10) return [35, 33, 32];
-  if (r < 15) return [120, 116, 112];
+  if (r < 9.5) return [35, 33, 32];
+  if (r < 18.5) return [120, 116, 112];
   const wireMm = Math.min(deg, 18 - deg) * (Math.PI / 180) * r;
-  const field = (r > 19 && r < 93.3) || (r > 112.7 && r < 156.3);
-  if (!field || wireMm < 1.2) return r > 180 && r < 200 && deg > 5 && deg < 13 ? [190, 190, 190] : [32, 30, 28];
+  const field = (r > 24 && r < 94.1) || (r > 111.2 && r < 156.9);
+  const band = (r > 98 && r < 106) || (r > 161.5 && r < 169);
+  if (!(field || band) || wireMm < 2.1) return r > 180 && r < 200 && deg > 5 && deg < 13 ? [190, 190, 190] : [32, 30, 28];
   // Small holes for the tips.
   if (Math.hypot(((x % 4) + 4) % 4 - 2, ((y % 4) + 4) % 4 - 2) < 0.8) return [90, 82, 75];
   const i = SEGMENTS.indexOf(scoreAt(x, y).segment as (typeof SEGMENTS)[number]);
+  if (band) return i % 4 === 0 ? [168, 152, 134] : [94, 88, 82];
   if (i % 2 === 1) return [168, 152, 134];
   return i % 4 === 0 ? [45, 42, 40] : [94, 88, 82];
 }

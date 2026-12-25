@@ -12,10 +12,10 @@ export type BoardKind = 'steel' | 'electronic';
  * so that its outer double edge is at 170: the middle of the plastic between two fields.
  */
 export const ELECTRONIC_RADII = {
-  innerBull: 10,
-  outerBull: 17,
+  innerBull: 9.5,
+  outerBull: 21,
   trebleInner: 96,
-  trebleOuter: 110,
+  trebleOuter: 108.5,
   doubleInner: 159,
   doubleOuter: 170,
 } as const;

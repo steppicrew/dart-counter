@@ -23,8 +23,7 @@ self.onmessage = ({ data: msg }: MessageEvent<ToWorker>) => {
       break;
     case 'frame': {
       const frame = { data: new Uint8ClampedArray(msg.data), width: msg.width, height: msg.height };
-      const result: FromWorker = detector?.process(frame, msg.tMs) ?? { status: 'moving', events: [] };
-      self.postMessage(result);
+      if (detector) self.postMessage(detector.process(frame, msg.tMs) satisfies FromWorker);
       break;
     }
   }
