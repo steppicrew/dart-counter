@@ -74,6 +74,52 @@ export async function setZoom(stream: MediaStream, zoom: number): Promise<void> 
   }
 }
 
+/** Looks at the video as often as this at most: enough for a dart in flight, and cheap. */
+const SMALL_INTERVAL_MS = 45;
+
+/**
+ * Calls `onFrame` with a small grey copy of the video's new frames, its longest side `side`
+ * pixels, until the returned function is called.
+ */
+export function watchSmall(video: HTMLVideoElement, side: number, onFrame: (small: { data: Uint8Array; width: number; height: number }) => void): () => void {
+  // Missing in some older browsers; they do without.
+  if (!('requestVideoFrameCallback' in video)) return () => undefined;
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  let last = 0;
+  let handle = 0;
+  const next = () => {
+    handle = video.requestVideoFrameCallback((now) => {
+      next();
+      const { videoWidth, videoHeight } = video;
+      if (!ctx || !videoWidth || now - last < SMALL_INTERVAL_MS) return;
+      last = now;
+      const scale = side / Math.max(videoWidth, videoHeight);
+      const width = Math.round(videoWidth * scale);
+      const height = Math.round(videoHeight * scale);
+      // Twice as large, then the mean of four pixels: a browser's own shrinking skips pixels, which looks like noise.
+      if (canvas.width !== width * 2 || canvas.height !== height * 2) {
+        canvas.width = width * 2;
+        canvas.height = height * 2;
+      }
+      ctx.drawImage(video, 0, 0, width * 2, height * 2);
+      const { data: rgba } = ctx.getImageData(0, 0, width * 2, height * 2);
+      const data = new Uint8Array(width * height);
+      const row = width * 8;
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          // Green alone is close enough to brightness.
+          const p = y * 2 * row + x * 8 + 1;
+          data[y * width + x] = ((rgba[p] ?? 0) + (rgba[p + 4] ?? 0) + (rgba[p + row] ?? 0) + (rgba[p + row + 4] ?? 0)) >> 2;
+        }
+      }
+      onFrame({ data, width, height });
+    });
+  };
+  next();
+  return () => { video.cancelVideoFrameCallback(handle); };
+}
+
 export class FrameGrabber {
   private readonly canvas = document.createElement('canvas');
 

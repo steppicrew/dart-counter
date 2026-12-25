@@ -4,8 +4,8 @@
 
 **Status, 2026-12-25.** The app is public (see "Public deployment") and does: X01 with manual scoring, live scoring with one camera, several camera phones paired by QR code, steel and electronic boards, recordings and a log for finding errors. What is confirmed how:
 
-- **Real board, replayed:** the two videos we have of an electronic G-40C are scored correctly (two darts, a bounce-out and a takeout; three darts of which one knocks another).
-- **Real phones:** pairing two phones worked. The scoring errors of that test are fixed, but the fixes are only tested in Chromium and on synthetic frames so far.
+- **Real board, replayed:** the two videos we have of an electronic G-40C are scored correctly (two darts, a bounce-out and a takeout; three darts of which one knocks another). So are both videos of a two-phone game (six darts, a bounce-out and two takeouts).
+- **Real phones:** pairing and scoring with two phones worked. In that game one phone had stopped reporting and a bounce-out wasn't counted. Counting misses, realigning by itself and the warning when the board is out of the picture are tested on those recordings and in Chromium, not yet on phones.
 - **Not confirmed:** a phone hotspot, and a real steel-tip board.
 
 Read this file in full before you write any code, and keep it up to date as decisions change.
@@ -101,7 +101,7 @@ scripts/        brand.ts: icons and store graphics
 ### From picture to score
 
 1. **Align** (once per camera position): the app finds the board, or the user drags five points. That gives a homography from board millimetres to picture pixels, saved per phone as the starting point for the next time.
-2. **Detect**, on each camera: compare the still board with how it looked before. A new dart gives `{ type: 'dart', xMm, yMm, axisX, axisY, confidence }`, its **tip** in millimetres on the standard board and the direction the dart lies in. Only the tip counts, never the fields the dart covers. When all darts are gone: `{ type: 'takeout' }`.
+2. **Detect**, on each camera: compare the still board with how it looked before. A new dart gives `{ type: 'dart', xMm, yMm, axisX, axisY, confidence }`, its **tip** in millimetres on the standard board and the direction the dart lies in. Only the tip counts, never the fields the dart covers. When all darts are gone: `{ type: 'takeout' }`. When something flew but no dart is new: `{ type: 'miss' }`.
 3. **Fuse**, on the host: reports of all cameras become one stream of darts and takeouts.
 4. **Score**: `scoreAt` and the rules of the game.
 
@@ -114,6 +114,9 @@ scripts/        brand.ts: icons and store graphics
 - **Motion** is judged on 4 mm cells within 190 mm of the bull, each compared with its neighbourhood, so noise, shaking and a blinking display don't count. Little motion that never ends doesn't stop the detector for longer than 1.5 s. `stress.test.ts` covers all of that; run it after any change to thresholds.
 - **Nothing counts until it is seen twice** (`CONFIRM_MS`): the board can be looked at in the very frame in which a dart strikes, blurred and swinging, and one dart then looks like two. It is enough that the dart itself looks the same, because on a slow phone the next dart may be there before the first is confirmed.
 - **A dart knocked by the next one** changes too. `isNudge` recognises it: its change lies mostly where that dart was before, and both ends lie on it.
+- **A phone or board that moved further** than `register` can follow: after 1.5 s of a blocked but still view, the detector runs `findBoard` itself (at most every 4 s) and goes on (`realigned`), keeping the turn. From the new place, darts already in the board cover other parts of it, so they are looked up again (`findKnown`) and don't count as new. If the board can't be found, or more than a quarter of its edge is cut off, the state is `noBoard`: a red warning on that phone and on the host.
+- **A takeout** is also seen when the reference is out of date: after a hand, it is enough that the board is back where the darts were (`GONE_SHARE`). The number of darts a camera reports is not limited: a phone that missed one takeout once stayed silent for the rest of the game. The host also sends `cleared` after each takeout, and a camera that still believes in darts starts afresh.
+- **Throws that leave no dart** (`vision/missWatch.ts`): the detector only compares still views, so `watchSmall` looks at every video frame at 180×320, on the main thread. A throw is a stir that is at the board within 0.2 s and over within 1.9 s; hands come in slowly, cover whole cells or stay; flicker never changes a whole cell. If the detector then sees no new dart, it was a miss. The thresholds come from four recordings (13 throws, two of them bounce-outs, and three takeouts). Touching the phone, a hand at the board in the last 3 s, a shaken phone and a switched lamp don't count.
 - **Electronic boards are compared on a smoothed picture** (`smooth`), because their fields are full of dark holes in which a dark barrel disappears. `SHADOW_RATIO` is stricter there: only what keeps 60 % of the light is a shadow.
 - **Recording** (`app/camera/recorder.ts`, "More" > "Record"): saves the camera's video and a text file with the alignment and every reading, to replay failures. The two are shared one by one (`RecordingFiles.tsx`) and kept until the user lets go of them. Recordings show people's homes: never commit them, this repository is public.
 - **Log** (`storage/diary.ts`, "Share log"): always on, text only, never pictures or player names, the last 3000 lines, kept in IndexedDB. The host's log holds everything: what each camera reported, when it arrived, what fusion counted, what was entered, and what the player corrected (which is the truth to compare with). Camera phones send their own lines (alignment, what they saw) as `log` messages, and keep a copy.
@@ -125,8 +128,9 @@ scripts/        brand.ts: icons and store graphics
 
 Handled in `game/autoScore.ts` and `PlayScreen`:
 
-- **Dart in the surround, on the wall or bounced out:** it scores 0, and the cameras need not see it. When the darts are pulled out after fewer than three, the rest of the turn is filled with misses.
-- **All three missed:** there is nothing to pull out, so no camera can end the turn. The player taps "Turn over, remaining darts missed" (`play.restMissed`).
+- **Dart bounced out or flew past the board:** the cameras report a `miss`, which counts as 0 and is always `unsure`. A dart that any camera finds in the board wins over it. With two or more cameras that see the board, at least two and at least half of them must have seen it fly.
+- **A miss no camera saw** (far beside the board, for example): when the darts are pulled out after fewer than three, the rest of the turn is filled with misses. The play screen says so, so that nobody throws a fourth dart.
+- **All three missed:** if the cameras saw it, the next player's turn begins at once, because there is nothing to pull out. Else the player taps "Turn over, remaining darts missed" (`play.restMissed`).
 - **Bust or checkout:** the turn is over after one, two or three darts. Never fill it with misses. Darts still thrown before the takeout are ignored, so they don't go to the next player.
 - **A dart falls out by itself:** not a takeout, because no hand was in the picture (`HAND_SHARE` in the detector). The turn goes on. The dart keeps its score until the player corrects it.
 - Three darts entered by hand leave the cameras waiting for a takeout they may never see: "Darts are out, next player" (`play.boardCleared`) is the way out.
@@ -141,7 +145,8 @@ Handled in `game/autoScore.ts` and `PlayScreen`:
 - With **three or more** cameras, one that contradicts the others is dropped. With **two** that contradict each other, the crossing of their lines counts if it is close to one of the tips (the other took the wrong end), else the more confident camera. Never the average, and always flagged `unsure` for one-tap correction. So is every throw near a wire.
 - A **takeout** counts when all cameras that saw darts report it, or half of them after 2 s.
 - Cameras exactly opposite each other see the dart on nearly the same line and gain little. About 90° apart is best for two.
-- `fusion/accuracy.test.ts` compares camera sets (`pnpm test:vision` prints them). 60 synthetic darts on a steel board, 2026-12-25: one camera 90 % right score, two opposite 90 %, two at about 120° 100 %, three 98 %. On an electronic board one camera gets 85 % and two get 93 % (`electronic.test.ts`).
+- A **miss** waits up to 3 s for the other cameras, see "Misses, bounce-outs and busts".
+- `fusion/accuracy.test.ts` compares camera sets (`pnpm test:vision` prints them). 60 synthetic darts on a steel board, 2026-12-25: one camera 90 % right score, two opposite 90 %, two at about 120° 100 %, three 98 %. On an electronic board one camera gets 85 % and two get 95 % (`electronic.test.ts`).
 - The user can always tap the board image to correct a dart. Corrections are in the log.
 
 ### Transport layer
@@ -152,7 +157,7 @@ Today there is one implementation, `Peer` in `transport/peer.ts`: one WebRTC con
 - `webrtc`: default, works in the PWA on Android and iPhone, and mixed.
 - `nearby`: only available in the Capacitor Android build. Feature-detect with `Capacitor.isNativePlatform()` and the plugin's presence.
 
-Messages are small JSON (a few hundred bytes per throw), with a `v` protocol version field. Types: `ping`, `state`, `event`, `log` (camera to host) and `turn` (host to camera). Unknown messages are ignored, so an older version keeps working when a type is added. Images are never sent.
+Messages are small JSON (a few hundred bytes per throw), with a `v` protocol version field. Types: `ping`, `state`, `event`, `log` (camera to host), `turn` and `cleared` (host to camera). Unknown messages are ignored, so an older version keeps working when a type is added. Images are never sent.
 
 ### WebRTC without internet (QR handshake)
 

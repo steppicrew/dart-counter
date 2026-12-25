@@ -155,4 +155,59 @@ describe('detector', () => {
     const [e] = show([randomDart(spot.x, spot.y, random(9))]);
     expect(e?.type === 'dart' && scoreAt(e.xMm, e.yMm).score).toBe(24);
   });
+
+  describe('when phone or board moved', () => {
+    const played = () => {
+      const rig = new Rig(cam);
+      const spot = fieldCenter(20, 'outerSingle');
+      const first = randomDart(spot.x, spot.y, random(4));
+      expect(rig.show([first]).events).toHaveLength(1);
+      let t = 10_000;
+      const see = (scene: Scene, darts: DartPose[], options = {}, frames = 26) => {
+        const results = Array.from({ length: frames }, (_, i) => rig.detector.process(scene.render(darts, { seed: i % 2, ...options }), (t += 125)));
+        return { events: results.flatMap((r) => r.events), status: results.at(-1)?.status, seen: results.map((r) => r.seen) };
+      };
+      return { rig, first, see };
+    };
+
+    it.each([
+      ['a little', [870, -90, 840]],
+      ['a hand’s width', [780, -160, 900]],
+      ['a lot', [650, -300, 1000]],
+    ] as [string, [number, number, number]][])('goes on by itself, the phone %s further', { timeout: 30_000 }, (_, position) => {
+      const { first, see } = played();
+      const moved = new Scene({ ...cam, position });
+      expect(see(moved, [first])).toMatchObject({ events: [], status: 'ready' });
+      const spot = fieldCenter(8, 'treble');
+      const second = randomDart(spot.x, spot.y, random(9));
+      const { events } = see(moved, [first, second], {}, 8);
+      expect(events.map((e) => e.type === 'dart' && scoreAt(e.xMm, e.yMm).score)).toEqual([24]);
+      see(moved, [first, second], { arm: true }, 8);
+      expect(see(moved, [], {}, 8).events).toEqual([{ type: 'takeout' }]);
+    });
+
+    it('says so when the board is out of the picture, and goes on when it is back', { timeout: 30_000 }, () => {
+      const { first, see } = played();
+      const scene = new Scene(cam);
+      const wall = { data: new Uint8ClampedArray(cam.width * cam.height * 4).fill(120), width: cam.width, height: cam.height };
+      const away = { render: () => wall } as unknown as Scene;
+      expect(see(away, [])).toMatchObject({ events: [], status: 'noBoard' });
+      expect(see(scene, [first])).toMatchObject({ events: [], status: 'ready' });
+    });
+  });
+
+  it('still reports darts after it missed a takeout', () => {
+    const rig = new Rig(cam);
+    const at = (n: 20 | 3 | 11 | 6, seed: number) => {
+      const s = fieldCenter(n, 'outerSingle');
+      return randomDart(s.x, s.y, random(seed));
+    };
+    const [a, b, c, d] = [at(20, 1), at(3, 2), at(11, 3), at(6, 4)];
+    for (const darts of [[a], [a, b], [a, b, c]]) expect(rig.show(darts).events).toHaveLength(1);
+    expect(rig.show([a, b, c, d]).events).toHaveLength(1);
+    // Told by the host that the board is empty, it starts afresh.
+    rig.detector.cleared();
+    rig.show([]);
+    expect(rig.show([a]).events).toHaveLength(1);
+  });
 });

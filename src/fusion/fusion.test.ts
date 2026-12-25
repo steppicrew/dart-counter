@@ -148,4 +148,39 @@ describe('Fusion', () => {
     expect(fusion.report('cam2', TAKEOUT, 12_200)).toEqual([]);
     expect(fusion.report('cam2', dart(tip(50, 50, 200)), 12_700)).toHaveLength(1);
   });
+
+  const MISS = { type: 'miss' } as const;
+
+  it.each([1, 2, 3, 4])('counts a throw that left no dart once with %i cameras', (n) => {
+    const { fusion, ids } = setup(n);
+    const events = ids.flatMap((id, i) => fusion.report(id, MISS, 1000 + i * 300));
+    expect([...events, ...fusion.tick(9000)]).toEqual([MISS]);
+  });
+
+  it('believes the camera that found a dart, whichever reports first', () => {
+    for (const first of [0, 1]) {
+      const { fusion } = setup(2);
+      const events = [0, 1].flatMap((i) => fusion.report(`cam${i}`, i === first ? MISS : dart(tip(0, 130, 0)), 1000 + i * 500));
+      expect([...events, ...fusion.tick(9000)]).toMatchObject([{ type: 'dart' }]);
+    }
+  });
+
+  it('does not believe one of two cameras that saw something fly', () => {
+    const { fusion } = setup(2);
+    expect(fusion.report('cam0', MISS, 1000)).toEqual([]);
+    expect(fusion.tick(9000)).toEqual([]);
+  });
+
+  it('believes one camera if the other one is blind', () => {
+    const { fusion } = setup(2);
+    fusion.setCamera('cam1', false);
+    expect(fusion.report('cam0', MISS, 1000)).toEqual([MISS]);
+  });
+
+  it('counts a dart thrown soon after a miss', () => {
+    const { fusion, ids } = setup(2);
+    const events = ids.flatMap((id) => fusion.report(id, MISS, 1000));
+    events.push(...ids.flatMap((id) => fusion.report(id, dart(tip(0, 130, 0)), 3000)));
+    expect(events.map((e) => e.type)).toEqual(['miss', 'dart']);
+  });
 });

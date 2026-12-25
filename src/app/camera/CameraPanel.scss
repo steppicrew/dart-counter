@@ -224,6 +224,22 @@
   &.is-blocked {
     color: vars.$marker;
   }
+
+  &.is-noBoard {
+    padding: vars.$space;
+    background: vars.$color-danger;
+    color: vars.$color-bg;
+  }
+}
+
+.play-alert {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  padding: vars.$space;
+  background: vars.$color-danger;
+  color: vars.$color-bg;
+  font-weight: 700;
 }
 
 .camera-buttons {
@@ -298,6 +314,11 @@
   .camera-error {
     background: vars.$color-glass;
     color: vars.$color-danger;
+  }
+
+  .camera-side > .camera-status.is-noBoard {
+    background: vars.$color-danger;
+    color: vars.$color-bg;
   }
 
   .link-ok,

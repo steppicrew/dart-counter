@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { completedTurns, missesOnTakeout, waitingForTakeout } from './autoScore.ts';
+import { completedTurns, leftNothing, missesOnTakeout, waitingForTakeout } from './autoScore.ts';
 import { replay, type Dart } from './x01.ts';
 
 const config = { startScore: 101, players: ['A', 'B'], inRule: 'straight', outRule: 'double' } as const;
@@ -34,5 +34,10 @@ describe('autoScore', () => {
 
   it('does not fill up a turn entered by hand before the board was cleared', () => {
     expect(missesOnTakeout(replay(config, [S1, S1, S1, S1]), 0, 3)).toBe(0);
+  });
+
+  it('knows when there is nothing to pull out', () => {
+    expect(leftNothing([{}, {}, {}])).toBe(true);
+    expect(leftNothing([{}, { xMm: 3 }])).toBe(false);
   });
 });
