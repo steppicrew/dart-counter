@@ -77,6 +77,17 @@ describe('detector', () => {
     expect(rig.show([]).events).toEqual([{ type: 'takeout' }]);
   });
 
+  it('does not take a dart that falls out for a takeout', () => {
+    const rig = new Rig(cam);
+    const s = fieldCenter(20, 'outerSingle');
+    const dart = randomDart(s.x, s.y, random(4));
+    expect(rig.show([dart]).events).toHaveLength(1);
+    expect(rig.show([]).events).toEqual([]);
+    expect(rig.show([dart]).events).toHaveLength(1);
+    rig.show([dart], { arm: true });
+    expect(rig.show([]).events).toEqual([{ type: 'takeout' }]);
+  });
+
   it('does not count an arm in front of the board', () => {
     const rig = new Rig(cam);
     expect(rig.show([], { arm: true }, 10)).toEqual({ events: [], status: 'blocked' });

@@ -19,6 +19,14 @@ describe('autoScore', () => {
     expect(waitingForTakeout(replay(config, [T20, T20]), 0)).toBe(true);
   });
 
+  it('adds no misses after a bust or a checkout, however few darts it took', () => {
+    const bust = replay({ ...config, startScore: 32 }, [T20]);
+    expect(waitingForTakeout(bust, 0)).toBe(true);
+    expect(missesOnTakeout(bust, 0, 3)).toBe(0);
+    const won = replay({ ...config, startScore: 32 }, [{ segment: 16, multiplier: 2 }]);
+    expect(missesOnTakeout(won, 0, 3)).toBe(0);
+  });
+
   it('fills up a short turn with misses', () => {
     expect(missesOnTakeout(replay(config, [S1]), 0, 3)).toBe(2);
     expect(missesOnTakeout(replay(config, []), 0, 3)).toBe(0);

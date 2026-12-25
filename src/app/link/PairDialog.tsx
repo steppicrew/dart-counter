@@ -1,0 +1,96 @@
+import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { joinUrl, type Signal } from '../../transport/signal.ts';
+import { acceptAnswer, cancelInvite, invite } from './hostStore.ts';
+import { QrCode } from './QrCode.tsx';
+import { QrScanner } from './QrScanner.tsx';
+import { useCameraStream } from './useCameraStream.ts';
+import './link.scss';
+
+type Step = 'intro' | 'show' | 'scan' | 'connecting' | 'failed';
+
+/** After the answer was scanned, a connection on the same network takes a second or two. */
+const CONNECT_MS = 15_000;
+
+/** Host side: show the invitation, then scan the camera phone's answer. */
+export function PairDialog({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
+  const { stream, error, open, close } = useCameraStream();
+  const [step, setStep] = useState<Step>('intro');
+  const [code, setCode] = useState('');
+  const busy = useRef(false);
+
+  useEffect(() => cancelInvite, []);
+
+  useEffect(() => {
+    if (step !== 'connecting') return;
+    const timer = window.setTimeout(() => {
+      setStep('failed');
+    }, CONNECT_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [step]);
+
+  const start = async () => {
+    // Before the invitation: see Peer for why the camera must be on.
+    if (!stream && !(await open())) return;
+    try {
+      setCode(await invite(onClose));
+      setStep('show');
+    } catch {
+      setStep('failed');
+    }
+  };
+
+  const onSignal = async (signal: Signal) => {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      if (await acceptAnswer(signal)) {
+        setStep('connecting');
+        close();
+      }
+    } catch {
+      setStep('failed');
+    } finally {
+      busy.current = false;
+    }
+  };
+
+  return (
+    <div className="link-dialog" role="dialog" aria-modal="true" aria-label={t('link.add')}>
+      <h2>{t('link.add')}</h2>
+      {step === 'intro' && (
+        <>
+          <p>{t('link.network')}</p>
+          <p>{t('link.placement')}</p>
+          <button type="button" className="primary" onClick={() => void start()}>{t('link.next')}</button>
+        </>
+      )}
+      {step === 'show' && (
+        <>
+          <p>{t('link.showOffer')}</p>
+          <QrCode text={joinUrl(location.origin + import.meta.env.BASE_URL, code)} label={t('link.qr')} />
+          <button type="button" className="primary" onClick={() => { setStep('scan'); }}>{t('link.scanAnswer')}</button>
+        </>
+      )}
+      {step === 'scan' && stream && (
+        <>
+          <p>{t('link.scanHint')}</p>
+          <QrScanner stream={stream} onSignal={(s) => void onSignal(s)} />
+          <button type="button" onClick={() => { setStep('show'); }}>{t('link.back')}</button>
+        </>
+      )}
+      {step === 'connecting' && <p role="status">{t('link.connecting')}</p>}
+      {step === 'failed' && (
+        <>
+          <p className="camera-error" role="alert">{t('link.failed')}</p>
+          <button type="button" className="primary" onClick={() => void start()}>{t('link.retry')}</button>
+        </>
+      )}
+      {error && <p className="camera-error" role="alert">{t(`camera.error.${error}`)}</p>}
+      <button type="button" onClick={onClose}>{t('play.cancel')}</button>
+    </div>
+  );
+}
