@@ -27,7 +27,7 @@ Run `pnpm lint`, `pnpm test` and `pnpm build` before every commit. TypeScript st
 
 ## Goal
 
-An app that watches a steel-tip dart board with one or more phone cameras and scores each dart automatically.
+An app that watches a dart board (steel-tip, or an electronic soft-tip board) with one or more phone cameras and scores each dart automatically.
 
 - **Main product: a PWA** that runs on Android (Chrome) and iPhone (Safari, "Add to Home Screen").
 - **Multi-camera:** any number of phones look at the board from different angles. **Three is the target setup** (about 120° apart around the board), two (about 90° apart) the minimum, and one still works in photo mode. More than three is allowed but gains little. Each phone detects darts in its own view and sends only the result to one **host** phone, which combines the views and keeps score.
@@ -37,7 +37,6 @@ An app that watches a steel-tip dart board with one or more phone cameras and sc
 
 ### Non-goals for v1
 
-- Soft-tip / electronic boards.
 - Online play against remote players, accounts, cloud sync.
 - Native iOS app.
 
@@ -107,7 +106,9 @@ tests/fixtures/ Recorded frames per camera + labelled dart positions
 
 ### How single-camera live mode works today
 
-- `vision/calibration.ts`: the user drags four handles to the outer double wire; `refineHomography` then snaps to the board's colour edges and refuses if too few match. The same function re-aligns after the phone was nudged.
+- `vision/calibration.ts`: the user drags five handles, four onto the outer double wire and one onto the bull; `refineHomography` then snaps to the board's colour edges and refuses if too few match. The user can then start with the handles as they are. The same function re-aligns after the phone was nudged.
+- **Electronic boards** (`board/electronic.ts`): grey and black fields without red and green, and other ring radii. The user picks the kind while aligning; it selects the edges to look for, and `toStandard` stretches positions onto the standard board, so `scoreAt` and everything on the host stay the same. The radii were measured from one photo of a G-40C and are unconfirmed.
+- `app/camera/AlignOverlay.tsx`: two fingers enlarge the view (a CSS transform; the frames for detection are untouched), and the camera's own zoom and the choice of camera appear where the browser offers them. Nothing in the bar below may change height during a drag, or the picture jumps under the finger. A view less than 30° off the front gets a warning, because tests lose darts there.
 - `vision/detector.ts`: warps each frame to a top view in mm (0.8 mm per pixel), waits until it is still, and compares with the last still view. Exposure changes, shadows and sub-pixel jitter are filtered out. A dart is the longest straight run across all changed pieces, because wires and same-coloured fields cut it up. The tip is the end nearer the camera, since everything above the board plane is displaced away from it. The camera therefore needs an oblique view (about 45°); straight from the front the dart hides its own tip. Known weak spot: a steel point lying along a wire of the same grey is partly lost, and the tip can be 20 mm off; a second camera angle is the real fix.
 - `vision/testing/render.ts` draws the synthetic frames. To test the whole app without a board, render a sequence to MJPEG (`yuvj420p`, or Chrome shows green) and start Chromium with `--use-fake-device-for-media-stream --use-file-for-fake-video-capture=<file>`. For several phones, use one browser context per phone and replace `getUserMedia` with a canvas stream that the test script draws on (scenes and the other phone's QR code); still call the real one too, or Chrome hides the local address.
 

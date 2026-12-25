@@ -1,8 +1,9 @@
+import type { BoardKind } from '../board/electronic.ts';
 import { Detector, type DetectorResult } from './detector.ts';
 import type { Homography } from './homography.ts';
 
 export type ToWorker =
-  | { type: 'start'; homography: Homography }
+  | { type: 'start'; homography: Homography; kind: BoardKind }
   | { type: 'frame'; data: ArrayBuffer; width: number; height: number; tMs: number }
   /** The board is empty now, whatever it looks like. */
   | { type: 'reset' };
@@ -15,7 +16,7 @@ let detector: Detector | null = null;
 self.onmessage = ({ data: msg }: MessageEvent<ToWorker>) => {
   switch (msg.type) {
     case 'start':
-      detector = new Detector(msg.homography);
+      detector = new Detector(msg.homography, msg.kind);
       break;
     case 'reset':
       detector?.reset();

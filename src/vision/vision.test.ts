@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fieldCenter, polarToBoard, scoreAt } from '../board/geometry.ts';
 import { HANDLE_POINTS, refineHomography } from './calibration.ts';
-import { fromFourPoints, invert, project, type Homography } from './homography.ts';
+import { fitHomography, invert, project, viewAngleDeg, type Homography } from './homography.ts';
 import { random, randomDart, Scene, type CameraSetup, type DartPose } from './testing/render.ts';
 import { CAMERAS, Rig } from './testing/rig.ts';
 
@@ -10,7 +10,7 @@ const cam = CAMERAS['from the right, 45°'] as CameraSetup;
 describe('homography', () => {
   it('recovers a camera from four points and inverts', () => {
     const { homography } = new Scene({ ...cam, width: 64, height: 64 });
-    const h = fromFourPoints(HANDLE_POINTS, HANDLE_POINTS.map((p) => project(homography, p.x, p.y)));
+    const h = fitHomography(HANDLE_POINTS, HANDLE_POINTS.map((p) => project(homography, p.x, p.y)));
     expect(h).not.toBeNull();
     const p = project(h as Homography, 40, -77);
     const back = project(invert(h as Homography), p.x, p.y);
@@ -18,23 +18,35 @@ describe('homography', () => {
     expect(back.y).toBeCloseTo(-77, 5);
   });
 
+  it('knows how far from the front the camera is', () => {
+    const at = (position: CameraSetup['position']) => viewAngleDeg(new Scene({ ...cam, width: 64, height: 64, position }).homography);
+    expect(at([0, 10, 1500])).toBeLessThan(5);
+    expect(at([1000, 0, 1000])).toBeGreaterThan(40);
+    expect(at([1000, 0, 1000])).toBeLessThan(50);
+  });
+
   it('rejects mirrored and crossed corners', () => {
     const q = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 }];
-    expect(fromFourPoints(HANDLE_POINTS, q)).not.toBeNull();
-    expect(fromFourPoints(HANDLE_POINTS, q.toReversed())).toBeNull();
-    expect(fromFourPoints(HANDLE_POINTS, [q[0], q[2], q[1], q[3]] as typeof q)).toBeNull();
+    const ring = HANDLE_POINTS.slice(0, 4);
+    expect(fitHomography(ring, q)).not.toBeNull();
+    expect(fitHomography(ring, q.toReversed())).toBeNull();
+    expect(fitHomography(ring, [q[0], q[2], q[1], q[3]] as typeof q)).toBeNull();
   });
 });
 
 describe('calibration', () => {
-  it.each(Object.entries(CAMERAS))('pulls a rough alignment onto the board: %s', (_, setup) => {
+  const boards = Object.entries(CAMERAS).flatMap(([name, c]) => [
+    [name, c] as const,
+    [`${name}, electronic board`, { ...c, grey: true }] as const,
+  ]);
+  it.each(boards)('pulls a rough alignment onto the board: %s', (_, setup) => {
     const scene = new Scene(setup);
     const rnd = random(5);
-    const rough = fromFourPoints(
+    const rough = fitHomography(
       HANDLE_POINTS,
       HANDLE_POINTS.map((p) => project(scene.homography, p.x + (rnd() - 0.5) * 12, p.y + (rnd() - 0.5) * 12)),
     ) as Homography;
-    const refined = refineHomography(scene.render([]), rough);
+    const refined = refineHomography(scene.render([]), rough, 'grey' in setup ? 'electronic' : 'steel');
     expect(refined).not.toBeNull();
     const back = invert(refined?.h as Homography);
     for (let deg = 0; deg < 360; deg += 30) {
@@ -48,7 +60,8 @@ describe('calibration', () => {
   it('does not claim a board where there is none', () => {
     const scene = new Scene(cam);
     const blank = { data: new Uint8ClampedArray(1280 * 720 * 4).fill(90), width: 1280, height: 720 };
-    expect(refineHomography(blank, scene.homography)).toBeNull();
+    expect(refineHomography(blank, scene.homography, 'steel')).toBeNull();
+    expect(refineHomography(blank, scene.homography, 'electronic')).toBeNull();
   });
 });
 
@@ -85,6 +98,17 @@ describe('detector', () => {
     expect(rig.show([]).events).toEqual([]);
     expect(rig.show([dart]).events).toHaveLength(1);
     rig.show([dart], { arm: true });
+    expect(rig.show([]).events).toEqual([{ type: 'takeout' }]);
+  });
+
+  it('is not confused by a dart it can hardly see', () => {
+    const rig = new Rig({ ...cam, grey: true, position: [540, -260, 1040] });
+    const black = { ...randomDart(-60, -120, random(2)), flight: [25, 25, 28], body: [40, 40, 42] } as const;
+    rig.show([black]);
+    rig.show([]);
+    const s = fieldCenter(6, 'outerSingle');
+    expect(rig.show([randomDart(s.x, s.y, random(5))]).events).toHaveLength(1);
+    rig.show([], { arm: true });
     expect(rig.show([]).events).toEqual([{ type: 'takeout' }]);
   });
 

@@ -61,12 +61,12 @@ export function solve(a: number[], b: number[]): number[] | null {
 }
 
 /**
- * The homography through exactly four board ↔ image pairs, or null if the image points
- * can't be a view of the board's front: three in a line, crossed over, or mirrored.
- * `board` must list its points clockwise as seen from the front.
+ * The homography that fits four or more board ↔ image pairs best (exactly, for four), or
+ * null if the image points can't be a view of the board's front: three in a line, crossed
+ * over, or mirrored. The first four of `board` must run clockwise as seen from the front.
  */
-export function fromFourPoints(board: readonly Point[], image: readonly Point[]): Homography | null {
-  if (board.length !== 4 || image.length !== 4) return null;
+export function fitHomography(board: readonly Point[], image: readonly Point[]): Homography | null {
+  if (board.length < 4 || image.length !== board.length) return null;
   for (let i = 0; i < 4; i++) {
     const p = image[i];
     const q = image[(i + 1) % 4];
@@ -78,19 +78,40 @@ export function fromFourPoints(board: readonly Point[], image: readonly Point[])
   // Scaled to about ±1 on both sides, so the elimination is well conditioned.
   const bs = 1 / 170;
   const is = 1 / 1000;
-  const a: number[] = [];
-  const rhs: number[] = [];
+  const ata = new Array<number>(64).fill(0);
+  const atb = new Array<number>(8).fill(0);
+  const add = (row: number[], value: number) => {
+    for (const [r, v] of row.entries()) {
+      atb[r] = (atb[r] ?? 0) + v * value;
+      for (const [c, w] of row.entries()) ata[r * 8 + c] = (ata[r * 8 + c] ?? 0) + v * w;
+    }
+  };
   for (const [i, p] of board.entries()) {
     const q = image[i];
     if (!q) return null;
     const [x, y, u, v] = [p.x * bs, p.y * bs, q.x * is, q.y * is];
-    a.push(x, y, 1, 0, 0, 0, -u * x, -u * y);
-    rhs.push(u);
-    a.push(0, 0, 0, x, y, 1, -v * x, -v * y);
-    rhs.push(v);
+    add([x, y, 1, 0, 0, 0, -u * x, -u * y], u);
+    add([0, 0, 0, x, y, 1, -v * x, -v * y], v);
   }
-  const s = solve(a, rhs);
+  const s = solve(ata, atb);
   if (!s) return null;
   const [h0 = 0, h1 = 0, h2 = 0, h3 = 0, h4 = 0, h5 = 0, h6 = 0, h7 = 0] = s;
   return [(h0 * bs) / is, (h1 * bs) / is, h2 / is, (h3 * bs) / is, (h4 * bs) / is, h5 / is, h6 * bs, h7 * bs, 1];
+}
+
+/**
+ * How far the camera is from looking straight at the board, in degrees: from the front
+ * a circle stays a circle, from the side it becomes an ellipse.
+ */
+export function viewAngleDeg(h: Homography): number {
+  const at = project(h, 0, 0);
+  const px = project(h, 1, 0);
+  const py = project(h, 0, 1);
+  const [a, b, c, d] = [px.x - at.x, py.x - at.x, px.y - at.y, py.y - at.y];
+  const sum = a * a + b * b + c * c + d * d;
+  const det = Math.abs(a * d - b * c);
+  // Ratio of the ellipse's axes, from the singular values of the local scaling.
+  const root = Math.sqrt(Math.max(0, sum * sum - 4 * det * det));
+  const ratio = Math.sqrt((sum - root) / (sum + root));
+  return (Math.acos(Math.min(1, ratio)) * 180) / Math.PI;
 }

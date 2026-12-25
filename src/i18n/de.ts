@@ -52,9 +52,15 @@ export const de: Messages = {
     realign: 'Neu ausrichten',
     boardEmpty: 'Scheibe ist leer',
     align: {
-      hint: 'Stell das Handy schräg vor die leere Scheibe auf ein Stativ. Zieh jeden Punkt an den äußeren Rand des Double-Rings, auf den Draht zwischen seinen beiden Zahlen.',
+      hint: 'Zieh die vier Punkte an den äußeren Rand des Double-Rings, zwischen ihre beiden Zahlen, und den fünften in die Mitte. Zoome mit zwei Fingern hinein, um genauer zu treffen.',
+      kind: { steel: 'Steeldart', electronic: 'E-Dart' },
+      camera: 'Kamera',
+      zoom: 'Kamera-Zoom',
+      whole: 'Ganzes Bild',
+      tooFlat: 'Das Handy schaut fast gerade auf die Scheibe, so verdecken Darts ihre eigene Spitze. Stell es weiter seitlich auf, etwa 45°.',
+      anyway: 'Mit meinen Punkten starten',
       done: 'Los geht’s',
-      failed: 'Scheibe nicht erkannt. Zieh die Punkte näher an die Drähte oder sorge für mehr Licht.',
+      failed: 'Scheibe nicht automatisch erkannt. Prüfe Scheibenart und Punkte. Passen die Linien, starte mit deinen Punkten.',
     },
     status: {
       ready: 'Bereit, wirf!',

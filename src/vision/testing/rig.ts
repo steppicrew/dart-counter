@@ -1,6 +1,7 @@
 // Helpers for the vision tests. Not part of the app bundle.
 
 import { expect, it } from 'vitest';
+import { toStandard } from '../../board/electronic.ts';
 import { polarToBoard, scoreAt } from '../../board/geometry.ts';
 import { Detector, type DetectorEvent } from '../detector.ts';
 import { random, randomDart, Scene, type CameraSetup, type DartPose, type FrameOptions } from './render.ts';
@@ -10,6 +11,7 @@ export type Setup = CameraSetup;
 export const CAMERAS: Record<string, CameraSetup> = {
   'from the right, 45°': { width: 1280, height: 720, focal: 1150, position: [850, -100, 850] },
   'from the left, below': { width: 1280, height: 720, focal: 1150, position: [-700, -550, 850] },
+  'electronic board, 30°': { width: 1280, height: 720, focal: 1150, position: [540, -260, 1040], grey: true },
   'from below, upright phone': { width: 1080, height: 1920, focal: 1500, position: [100, -900, 800] },
 };
 
@@ -22,7 +24,7 @@ export class Rig {
 
   constructor(cam: CameraSetup) {
     this.scene = new Scene(cam);
-    this.detector = new Detector(this.scene.homography);
+    this.detector = new Detector(this.scene.homography, cam.grey ? 'electronic' : 'steel');
     this.show([]);
   }
 
@@ -53,12 +55,15 @@ export function testAccuracy(name: string, setup: CameraSetup): void {
     const errors: number[] = [];
     let right = 0;
     let missed = 0;
+    let phantoms = 0;
     for (let i = 0; i < DARTS; i++) {
       const spot = polarToBoard(Math.sqrt(rnd()) * 175, rnd() * 360);
-      const [e] = rig.show([randomDart(spot.x, spot.y, rnd)]).events;
+      const truth = toStandard(setup.grey ? 'electronic' : 'steel', spot.x, spot.y);
+      const [e, ...more] = rig.show([randomDart(spot.x, spot.y, rnd)]).events;
+      phantoms += more.length;
       if (e?.type === 'dart') {
-        errors.push(Math.hypot(e.xMm - spot.x, e.yMm - spot.y));
-        if (scoreAt(e.xMm, e.yMm).score === scoreAt(spot.x, spot.y).score) right++;
+        errors.push(Math.hypot(e.xMm - truth.x, e.yMm - truth.y));
+        if (scoreAt(e.xMm, e.yMm).score === scoreAt(truth.x, truth.y).score) right++;
       } else missed++;
       rig.show([]);
     }
@@ -66,14 +71,16 @@ export function testAccuracy(name: string, setup: CameraSetup): void {
     const mean = errors.reduce((s, e) => s + e, 0) / errors.length;
     if (import.meta.env.VITE_VISION_DARTS) {
       console.log(
-        `${name}: ${DARTS} darts, right score ${((100 * right) / DARTS).toFixed(1)} %, not seen ${missed}, ` +
+        `${name}: ${DARTS} darts, right score ${((100 * right) / DARTS).toFixed(1)} %, not seen ${missed}, counted twice ${phantoms}, ` +
           `mean error ${mean.toFixed(2)} mm, 95 % within ${(errors[Math.floor(errors.length * 0.95)] ?? 0).toFixed(2)} mm`,
       );
     }
+    expect(phantoms).toBeLessThanOrEqual(DARTS * 0.02);
     expect(missed).toBeLessThanOrEqual(DARTS * 0.05);
     expect(errors[errors.length >> 1]).toBeLessThan(1.5);
     // One dart whose grey point lies along a grey wire can be 20 mm off; too few darts to average that out.
-    if (DARTS >= 50) expect(mean).toBeLessThan(2);
+    // On an electronic board the plastic between the fields is as dark as many darts.
+    if (DARTS >= 50) expect(mean).toBeLessThan(setup.grey ? 6 : 2);
     expect(right / DARTS).toBeGreaterThan(DARTS >= 50 ? 0.85 : 0.75);
   });
 }
