@@ -21,9 +21,12 @@ const OUTLIER = 3.5;
 
 /**
  * Least squares over all cameras: in effect the point where the dart lines cross.
- * With three or more, a camera that contradicts the others is dropped.
+ * With three or more, a camera that contradicts the others is dropped. Two that
+ * contradict each other are never averaged: that would be a spot nobody saw.
  */
 export function combine(tips: readonly Tip[]): FusedDart {
+  const [a, b] = tips;
+  if (tips.length === 2 && a && b) return combineTwo(a, b);
   let used = [...tips];
   let at = solvePoint(used);
   let worst = findWorst(used, at);
@@ -45,6 +48,29 @@ export function combine(tips: readonly Tip[]): FusedDart {
       ? (only?.confidence ?? 0) < 0.5 || isNearWire(at.x, at.y, 2)
       : worst.error > OUTLIER || isNearWire(at.x, at.y, 1);
   return { xMm: at.x, yMm: at.y, unsure };
+}
+
+function combineTwo(a: Tip, b: Tip): FusedDart {
+  const at = solvePoint([a, b]);
+  if (findWorst([a, b], at).error <= OUTLIER) return { xMm: at.x, yMm: at.y, unsure: isNearWire(at.x, at.y, 1) };
+  // Both know the dart's line even if one of them took the wrong end or lost the front
+  // part. So if the lines cross close to one of the tips, the dart is there.
+  const cross = crossing(a, b);
+  if (cross) {
+    const off = Math.min(...[a, b].map((t) => Math.hypot(cross.x - t.xMm, cross.y - t.yMm)));
+    if (off <= OUTLIER * ALONG_MM) return { xMm: cross.x, yMm: cross.y, unsure: true };
+  }
+  // Otherwise one of them saw something else. Believe the one that saw a dart more clearly.
+  const best = b.confidence > a.confidence ? b : a;
+  return { xMm: best.xMm, yMm: best.yMm, unsure: true };
+}
+
+/** Where two dart lines cross; null if they are so close to parallel that it means little. */
+function crossing(a: Tip, b: Tip): { x: number; y: number } | null {
+  const sin = a.axisX * b.axisY - a.axisY * b.axisX;
+  if (Math.abs(sin) < 0.25) return null;
+  const t = ((b.xMm - a.xMm) * b.axisY - (b.yMm - a.yMm) * b.axisX) / sin;
+  return { x: a.xMm + a.axisX * t, y: a.yMm + a.axisY * t };
 }
 
 function solvePoint(tips: readonly Tip[]): { x: number; y: number } {

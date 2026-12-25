@@ -17,7 +17,7 @@ it('more cameras score better on synthetic frames', { timeout: 300_000 }, () => 
   for (let i = 0; i < DARTS; i++) {
     const spot = polarToBoard(Math.sqrt(rnd()) * 175, rnd() * 360);
     const dart = randomDart(spot.x, spot.y, rnd);
-    const tips = rigs.map((rig) => rig.show([dart], {}, 5).events.find((e) => e.type === 'dart'));
+    const tips = rigs.map((rig) => rig.show([dart], {}).events.find((e) => e.type === 'dart'));
     for (const rig of rigs) rig.show([]);
     for (const set of sets) {
       const seen = set.cams.map((c) => tips[c]).filter((t): t is { type: 'dart' } & Tip => t !== undefined);
