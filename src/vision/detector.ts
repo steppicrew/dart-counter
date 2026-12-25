@@ -6,7 +6,8 @@
 // bump. Only the board plane is mapped correctly: the dart's body appears stretched
 // away from the camera, but its tip touches the plane and is where it should be.
 
-import { MIN_QUALITY, refineHomography, type Frame } from './calibration.ts';
+import { toStandard, type BoardKind } from '../board/electronic.ts';
+import { refineHomography, type Frame } from './calibration.ts';
 import { project, type Homography } from './homography.ts';
 
 export type DetectorStatus =
@@ -44,7 +45,16 @@ const DIFF_LEVEL = 24;
 /** Enough to follow a dart that is already found down to its thin tip. */
 const WEAK_LEVEL = 13;
 
-const MIN_DART_MM2 = 140;
+/** Least visible area of a dart, over all its pieces: a black one on a black field shows little. */
+const MIN_DART_MM2 = 90;
+/**
+ * What it takes to believe in a second dart in the same moment. That is rare, while bits
+ * of the first one's flight beside its axis are common.
+ */
+const MIN_EXTRA_DART_MM2 = 250;
+const MIN_EXTRA_CONFIDENCE = 0.6;
+/** Below this, a change is noise and may become part of the reference. */
+const QUIET_MM2 = 40;
 const MAX_DART_MM2 = 14_000;
 /** A dart is at most this wide across its axis; an arm is wider. */
 const MAX_DART_WIDTH_MM = 75;
@@ -77,10 +87,15 @@ export interface Tip {
   axisY: number;
 }
 
-type Reading = { kind: 'same' } | { kind: 'takeout' } | { kind: 'removed' } | { kind: 'darts'; tips: Tip[] } | { kind: 'blocked' };
+type Reading =
+  | { kind: 'same' }
+  /** Something small that is no dart. */
+  | { kind: 'unclear' }
+  | { kind: 'takeout' } | { kind: 'removed' } | { kind: 'darts'; tips: Tip[] } | { kind: 'blocked' };
 
 export class Detector {
   private h: Homography;
+  private readonly kind: BoardKind;
   private map: Float32Array | null = null;
   private mapWidth = 0;
   private mapHeight = 0;
@@ -96,8 +111,9 @@ export class Detector {
   private peakMotion = 0;
   private status: DetectorStatus = 'moving';
 
-  constructor(h: Homography) {
+  constructor(h: Homography, kind: BoardKind) {
     this.h = h;
+    this.kind = kind;
   }
 
   /** Take the next still view as the empty board. */
@@ -144,8 +160,8 @@ export class Detector {
     if (reading.kind === 'blocked' && tMs - this.lastRealign > 1000) {
       // Perhaps the phone or the board was nudged: find the board again and look once more.
       this.lastRealign = tMs;
-      const refined = refineHomography(frame, this.h, [10, 6, 4, 3]);
-      if (refined && refined.quality >= MIN_QUALITY) {
+      const refined = refineHomography(frame, this.h, this.kind, [10, 6, 4, 3]);
+      if (refined) {
         const before = this.h;
         this.setHomography(refined.h);
         view = makeView(warp(frame, this.mapFor(frame)));
@@ -171,9 +187,16 @@ export class Detector {
         for (const tip of reading.tips) {
           if (this.inBoard >= MAX_DARTS) break;
           this.inBoard++;
-          events.push({ type: 'dart', ...tip });
+          const at = toStandard(this.kind, tip.xMm, tip.yMm);
+          events.push({ type: 'dart', ...tip, xMm: at.x, yMm: at.y });
         }
         break;
+      case 'unclear':
+        // Not taken over into the reference: a dart that was missed would else be part of
+        // the empty board, and pulling it out would look like a new one.
+        this.peakMotion = 0;
+        this.status = 'ready';
+        return { status: this.status, events };
       case 'same':
         // Follow slow changes of the light.
         if (this.inBoard === 0) this.empty = view;
@@ -188,17 +211,16 @@ export class Detector {
   private read(view: View, last: View, empty: View): Reading {
     const mask = difference(view.rgb, last);
     const blobs = findBlobs(mask);
-    const big = blobs.filter((b) => b.area * MM * MM >= MIN_DART_MM2);
     const clutter = blobs.reduce((sum, b) => sum + b.area, 0) * MM * MM;
-    if (big.length === 0) return clutter > MAX_CLUTTER_MM2 ? { kind: 'blocked' } : { kind: 'same' };
+    if (clutter < MIN_DART_MM2) return { kind: clutter < QUIET_MM2 ? 'same' : 'unclear' };
 
     if (this.inBoard > 0) {
       const sinceEmpty = difference(view.rgb, empty);
       const left = findBlobs(sinceEmpty);
-      if (!left.some((b) => b.area * MM * MM >= MIN_DART_MM2) && sum(left) * MM * MM < MAX_CLUTTER_MM2) return { kind: 'takeout' };
+      if (sum(left) * MM * MM < MIN_DART_MM2) return { kind: 'takeout' };
       let changed = 0;
       let backToEmpty = 0;
-      for (const blob of big) {
+      for (const blob of blobs) {
         for (const i of blob.pixels) {
           changed++;
           if (sinceEmpty[i] !== STRONG) backToEmpty++;
@@ -208,6 +230,7 @@ export class Detector {
     }
 
     const { tips, rest } = findDarts(mask, blobs, this.h);
+    if (tips.length === 0 && clutter <= MAX_CLUTTER_MM2) return { kind: 'unclear' };
     if (tips.length === 0 || tips.length > MAX_DARTS || sum(rest) * MM * MM > MAX_CLUTTER_MM2) return { kind: 'blocked' };
     return { kind: 'darts', tips };
   }
@@ -428,6 +451,7 @@ function findDarts(mask: Uint8Array, blobs: Blob[], h: Homography): { tips: Tip[
     const on = rest.filter((b) => b.pixels.some((i) => isNear(toMm(i), line)));
     const tip = readDart(mask, on.flatMap((b) => b.pixels), line, h);
     if (!tip) break;
+    if (tips.length > 0 && (sum(on) * MM * MM < MIN_EXTRA_DART_MM2 || tip.confidence < MIN_EXTRA_CONFIDENCE)) break;
     tips.push(tip);
     rest = rest.filter((b) => !on.includes(b));
     for (const b of on) for (const i of b.pixels) free[i] = 0;

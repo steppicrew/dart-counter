@@ -26,8 +26,25 @@
   border-radius: vars.$space;
   background: #000;
 
+  // Also while aligning, where the rule below sets another display.
   &[hidden] {
-    display: none;
+    display: none !important;
+  }
+
+  .camera-view {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+
+  .camera-view > * {
+    transform-origin: 0 0;
+  }
+
+  .is-align & .camera-view {
+    position: relative;
+    flex: 1;
+    min-height: 0;
   }
 
   video,
@@ -41,6 +58,8 @@
 
   // Full screen while aligning; the video element stays the same, so it keeps playing.
   .is-align & {
+    display: flex;
+    flex-direction: column;
     position: fixed;
     inset: 0;
     z-index: 30;
@@ -66,33 +85,41 @@
 }
 
 .align-handle {
-  cursor: grab;
-  touch-action: none;
-
-  circle {
-    fill: vars.$marker;
-    stroke: #000;
+  // Non-scaling strokes still grow with the CSS transform of the enlarged view.
+  // Hollow, so that the wire underneath stays visible.
+  circle,
+  path {
+    fill: none;
+    stroke: vars.$marker;
+    stroke-width: calc(2px / var(--view-scale));
+    vector-effect: non-scaling-stroke;
   }
 
-  .align-touch {
-    fill: rgba(255, 214, 0, 0.2);
-    stroke: vars.$marker;
+  .align-halo {
+    stroke: #000;
+    stroke-width: calc(4px / var(--view-scale));
   }
 
   text {
     fill: #fff;
     stroke: #000;
-    stroke-width: 4px;
+    stroke-width: calc(4px / var(--view-scale));
+    vector-effect: non-scaling-stroke;
     paint-order: stroke;
     font-weight: 700;
     pointer-events: none;
   }
 }
 
+.is-align .board-outline > path {
+  stroke-width: calc(1px / var(--view-scale));
+}
+
 .align-loupe {
   position: absolute;
   top: calc(env(safe-area-inset-top) + #{vars.$space});
   left: 50%;
+  z-index: 1;
   width: 120px;
   height: 120px;
   transform: translateX(-50%);
@@ -106,19 +133,61 @@
 }
 
 .align-bar {
-  position: absolute;
-  inset: auto 0 0;
   display: flex;
   flex-direction: column;
   gap: vars.$space;
-  padding: vars.$space * 2;
-  padding-bottom: calc(env(safe-area-inset-bottom) + #{vars.$space * 2});
-  background: rgba(0, 0, 0, 0.75);
-  pointer-events: none;
+  padding: vars.$space vars.$space * 2;
+  padding-bottom: calc(env(safe-area-inset-bottom) + #{vars.$space});
+  background: vars.$color-bg;
 
-  button {
-    pointer-events: auto;
+  p {
+    font-size: 0.875rem;
   }
+
+  select {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    border: 1px solid vars.$color-border;
+    border-radius: vars.$space;
+    background: vars.$color-surface;
+  }
+
+  [aria-pressed='true'] {
+    border-color: vars.$color-accent;
+    background: vars.$color-accent-bg;
+  }
+}
+
+.align-row {
+  display: flex;
+  gap: vars.$space;
+  align-items: center;
+
+  input[type='range'] {
+    flex: 1;
+    min-height: 32px;
+    padding: 0;
+  }
+}
+
+.align-whole {
+  position: absolute;
+  right: vars.$space;
+  bottom: vars.$space;
+}
+
+.align-warning {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + #{vars.$space});
+  right: vars.$space;
+  left: vars.$space;
+  padding: vars.$space;
+  border-radius: vars.$space;
+  background: rgb(0 0 0 / 75%);
+  color: vars.$marker;
+  font-size: 0.875rem;
+  pointer-events: none;
 }
 
 .camera-side {

@@ -1,12 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CameraFailure, FrameGrabber, keepAwake, openCamera, type CameraError } from '../../camera/camera.ts';
+import type { BoardKind } from '../../board/electronic.ts';
+import { CameraFailure, FrameGrabber, keepAwake, openCamera, setZoom, type CameraError } from '../../camera/camera.ts';
+import { loadCalibration } from '../../storage/calibration.ts';
 import type { CameraState } from '../../protocol/messages.ts';
 import type { DetectorEvent, DetectorStatus } from '../../vision/detector.ts';
 import type { Homography } from '../../vision/homography.ts';
 import type { FromWorker, ToWorker } from '../../vision/worker.ts';
 import { AlignOverlay } from './AlignOverlay.tsx';
 import { BoardOutline } from './BoardOutline.tsx';
+import { WHOLE_PICTURE, type View } from './view.ts';
 import './CameraPanel.scss';
 
 /** About 8 pictures per second: enough to see when the board is still. */
@@ -16,7 +19,7 @@ type Phase =
   | { name: 'off'; error?: CameraError }
   | { name: 'opening' }
   | { name: 'align' }
-  | { name: 'watch'; homography: Homography; width: number; height: number };
+  | { name: 'watch'; homography: Homography; kind: BoardKind; width: number; height: number };
 
 /**
  * The phone's own camera as a scorer: open it, align the board, then report every
@@ -34,6 +37,9 @@ export function CameraPanel({ waiting, autoStart = false, onEvent, onState }: {
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [phase, setPhase] = useState<Phase>({ name: 'off' });
   const [status, setStatus] = useState<DetectorStatus>('moving');
+  /** Enlarged part of the picture while aligning. */
+  const [view, setView] = useState<View>(WHOLE_PICTURE);
+  const [bar, setBar] = useState<HTMLDivElement | null>(null);
   const workerRef = useRef<Worker | null>(null);
   const onEventRef = useRef(onEvent);
   useEffect(() => {
@@ -96,7 +102,7 @@ export function CameraPanel({ waiting, autoStart = false, onEvent, onState }: {
     const post = (msg: ToWorker, transfer: Transferable[] = []) => {
       worker.postMessage(msg, transfer);
     };
-    post({ type: 'start', homography: watching.homography });
+    post({ type: 'start', homography: watching.homography, kind: watching.kind });
 
     const grabber = new FrameGrabber();
     let timer = 0;
@@ -142,17 +148,23 @@ export function CameraPanel({ waiting, autoStart = false, onEvent, onState }: {
     };
   }, []);
 
-  const open = async () => {
-    setPhase({ name: 'opening' });
+  const open = async (camera?: string) => {
+    if (!camera) setPhase({ name: 'opening' });
+    // iPhones can't have two cameras open at once.
+    for (const track of stream?.getTracks() ?? []) track.stop();
     try {
-      const opened = await openCamera();
+      const saved = camera ? null : await loadCalibration();
+      const opened = await openCamera(camera ?? saved?.camera);
+      if (saved?.zoom !== undefined) await setZoom(opened, saved.zoom);
       if (!mounted.current) {
         for (const track of opened.getTracks()) track.stop();
         return;
       }
+      setView(WHOLE_PICTURE);
       setStream(opened);
       setPhase({ name: 'align' });
     } catch (e) {
+      setStream(null);
       setPhase({ name: 'off', error: e instanceof CameraFailure ? e.reason : 'failed' });
     }
   };
@@ -168,6 +180,10 @@ export function CameraPanel({ waiting, autoStart = false, onEvent, onState }: {
     void open();
   });
 
+  const zoomed =
+    phase.name === 'align'
+      ? ({ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`, '--view-scale': view.scale } as CSSProperties)
+      : undefined;
   const message = status === 'blocked' ? 'blocked' : waiting ? 'takeout' : status;
 
   return (
@@ -186,18 +202,29 @@ export function CameraPanel({ waiting, autoStart = false, onEvent, onState }: {
       )}
 
       <div className="camera-stage" hidden={!stream}>
-        <video ref={videoRef} muted playsInline autoPlay />
-        {watching && <BoardOutline homography={watching.homography} width={watching.width} height={watching.height} />}
-        {phase.name === 'align' && (
-          <AlignOverlay
-            videoRef={videoRef}
-            onCancel={close}
-            onDone={(homography, width, height) => {
-              setStatus('moving');
-              setPhase({ name: 'watch', homography, width, height });
-            }}
-          />
-        )}
+        <div className="camera-view">
+          <video ref={videoRef} muted playsInline autoPlay style={zoomed} />
+          {watching && <BoardOutline homography={watching.homography} width={watching.width} height={watching.height} />}
+          {phase.name === 'align' && stream && (
+            <AlignOverlay
+              // A different camera is a different picture: start over.
+              key={stream.id}
+              stream={stream}
+              videoRef={videoRef}
+              bar={bar}
+              view={view}
+              style={zoomed}
+              onView={setView}
+              onCamera={(id) => void open(id)}
+              onCancel={close}
+              onDone={(result) => {
+                setStatus('moving');
+                setPhase({ name: 'watch', ...result });
+              }}
+            />
+          )}
+        </div>
+        {phase.name === 'align' && <div ref={setBar} className="align-bar" />}
       </div>
 
       {watching && (

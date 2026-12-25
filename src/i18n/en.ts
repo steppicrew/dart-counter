@@ -52,9 +52,15 @@ export const en = {
     realign: 'Realign',
     boardEmpty: 'Board is empty',
     align: {
-      hint: 'Put the phone on a stand, at an angle to the empty board. Drag each point to the outer edge of the double ring, onto the wire between its two numbers.',
+      hint: 'Drag the four points to the outer edge of the double ring, between their two numbers, and the fifth to the centre. Zoom in with two fingers for more precision.',
+      kind: { steel: 'Steel-tip board', electronic: 'Electronic board' },
+      camera: 'Camera',
+      zoom: 'Camera zoom',
+      whole: 'Whole picture',
+      tooFlat: 'The phone looks almost straight at the board, so darts hide their own tips. Move it further to the side, about 45°.',
+      anyway: 'Start with my points',
       done: 'Start',
-      failed: 'Board not recognised. Move the points closer to the wires, or add light.',
+      failed: 'Board not recognised automatically. Check the kind of board and the points. If the lines fit, start with your points.',
     },
     status: {
       ready: 'Ready, throw!',
