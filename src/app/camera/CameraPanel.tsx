@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CameraFailure, FrameGrabber, keepAwake, openCamera, type CameraError } from '../../camera/camera.ts';
+import type { CameraState } from '../../protocol/messages.ts';
 import type { DetectorEvent, DetectorStatus } from '../../vision/detector.ts';
 import type { Homography } from '../../vision/homography.ts';
 import type { FromWorker, ToWorker } from '../../vision/worker.ts';
@@ -21,7 +22,13 @@ type Phase =
  * The phone's own camera as a scorer: open it, align the board, then report every
  * dart and takeout through `onEvent`.
  */
-export function CameraPanel({ waiting, onEvent }: { waiting: boolean; onEvent: (e: DetectorEvent) => void }) {
+export function CameraPanel({ waiting, autoStart = false, onEvent, onState }: {
+  waiting: boolean;
+  /** Open the camera at once; only after the user allowed it. */
+  autoStart?: boolean;
+  onEvent: (e: DetectorEvent) => void;
+  onState: (s: CameraState) => void;
+}) {
   const { t } = useTranslation();
   const videoRef = useRef<HTMLVideoElement>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
@@ -61,6 +68,24 @@ export function CameraPanel({ waiting, onEvent }: { waiting: boolean; onEvent: (
       video.srcObject = null;
     };
   }, [stream]);
+
+  const [visible, setVisible] = useState(true);
+  useEffect(() => {
+    const update = () => {
+      setVisible(document.visibilityState === 'visible');
+    };
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, []);
+  const state: CameraState =
+    phase.name === 'align' ? 'align' : phase.name !== 'watch' ? 'off' : visible ? status : 'paused';
+  useEffect(() => {
+    onState(state);
+  }, [onState, state]);
+  // Also when the panel goes away.
+  useEffect(() => () => { onState('off'); }, [onState]);
 
   const watching = phase.name === 'watch' ? phase : null;
   useEffect(() => {
@@ -135,6 +160,13 @@ export function CameraPanel({ waiting, onEvent }: { waiting: boolean; onEvent: (
     setStream(null);
     setPhase({ name: 'off' });
   };
+
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (!autoStart || autoStarted.current) return;
+    autoStarted.current = true;
+    void open();
+  });
 
   const message = status === 'blocked' ? 'blocked' : waiting ? 'takeout' : status;
 

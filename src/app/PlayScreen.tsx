@@ -1,12 +1,13 @@
 import { clsx } from 'clsx';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { completedTurns, missesOnTakeout, waitingForTakeout } from '../game/autoScore.ts';
 import { scoreAt } from '../board/geometry.ts';
-import { isNearWire } from '../board/nearWire.ts';
 import { correctableTurn, DARTS_PER_TURN, threeDartAverage, type X01State } from '../game/x01.ts';
-import type { DetectorEvent } from '../vision/detector.ts';
+import type { FusionEvent } from '../fusion/fusion.ts';
 import { CameraPanel } from './camera/CameraPanel.tsx';
+import { CameraList } from './link/CameraList.tsx';
+import { clearBoard, listen, reportOwn, setOwnState, setWaiting, useHostStore } from './link/hostStore.ts';
 import { Board, type Marker } from './board/Board.tsx';
 import { formatAverage, formatDart } from './format.ts';
 import { useGameStore, type ThrownDart } from './gameStore.ts';
@@ -14,8 +15,7 @@ import { WinOverlay } from './WinOverlay.tsx';
 import './PlayScreen.scss';
 
 const MISS: ThrownDart = { segment: 0, multiplier: 0 };
-/** Typical error of a single camera. */
-const UNSURE_MM = 2;
+
 
 export function PlayScreen({ game }: { game: X01State }) {
   const { t, i18n } = useTranslation();
@@ -47,7 +47,7 @@ export function PlayScreen({ game }: { game: X01State }) {
     }
   };
 
-  const onCamera = (event: DetectorEvent) => {
+  const onCamera = (event: FusionEvent) => {
     // Several events can arrive before the next render, so read the store.
     const now = useGameStore.getState().game;
     if (!now) return;
@@ -58,9 +58,20 @@ export function PlayScreen({ game }: { game: X01State }) {
     } else if (!waitingForTakeout(now, clearedAt)) {
       const { xMm, yMm } = event;
       const { segment, multiplier } = scoreAt(xMm, yMm);
-      throwDart({ segment, multiplier, xMm, yMm, unsure: event.confidence < 0.5 || isNearWire(xMm, yMm, UNSURE_MM) });
+      throwDart({ segment, multiplier, xMm, yMm, unsure: event.unsure });
     }
   };
+  const onCameraRef = useRef(onCamera);
+  useEffect(() => {
+    onCameraRef.current = onCamera;
+  });
+  useEffect(() => listen((e) => { onCameraRef.current(e); }), []);
+
+  const waiting = waitingForTakeout(game, clearedAt);
+  useEffect(() => {
+    setWaiting(waiting);
+  }, [waiting]);
+  const watched = useHostStore((s) => s.ownState !== 'off' || s.cameras.some((c) => c.alive));
 
   const markers: Marker[] = turnDarts.flatMap((d, i) =>
     d.xMm !== undefined && d.yMm !== undefined
@@ -124,7 +135,33 @@ export function PlayScreen({ game }: { game: X01State }) {
         </p>
       </section>
 
-      <CameraPanel waiting={waitingForTakeout(game, clearedAt)} onEvent={onCamera} />
+      <CameraPanel waiting={waiting} onEvent={reportOwn} onState={setOwnState} />
+      <CameraList />
+      {/* Bounce-outs and misses leave nothing to pull out, so no camera can end this turn. */}
+      {watched && !waiting && game.winner === null && (
+        <button
+          type="button"
+          onClick={() => {
+            for (let n = game.dartsInTurn; n < DARTS_PER_TURN; n++) throwDart(MISS);
+            // With no dart in the board there will be no takeout to wait for.
+            if (game.dartsInTurn === 0) setClearedAt(completedTurns(game) + 1);
+          }}
+        >
+          {t('play.restMissed')}
+        </button>
+      )}
+      {/* A way out when no takeout can be seen, for example after three darts entered by hand. */}
+      {watched && waiting && game.winner === null && (
+        <button
+          type="button"
+          onClick={() => {
+            clearBoard();
+            setClearedAt(completedTurns(game));
+          }}
+        >
+          {t('play.boardCleared')}
+        </button>
+      )}
 
       <Board markers={markers} disabled={game.winner !== null && correcting === null} onDart={enter} />
 
