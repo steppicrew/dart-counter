@@ -25,6 +25,8 @@ export function PlayScreen({ game }: { game: X01State }) {
   /** Index into the dart list of the dart being corrected, if any. */
   const [selected, setCorrecting] = useState<number | null>(null);
   const [confirmEnd, setConfirmEnd] = useState(false);
+  const [byHand, setByHand] = useState(false);
+  const [more, setMore] = useState(false);
 
   /** Completed turns when the camera last saw an empty board. */
   const [clearedAt, setClearedAt] = useState(() => completedTurns(game));
@@ -73,6 +75,10 @@ export function PlayScreen({ game }: { game: X01State }) {
   }, [waiting]);
   const watched = useHostStore((s) => s.ownState !== 'off' || s.cameras.some((c) => c.alive));
 
+  /** This phone's own camera is scoring: its picture and the buttons share the screen, without scrolling. */
+  const watching = useHostStore((s) => s.ownState !== 'off' && s.ownState !== 'align');
+  const showBoard = !watching || byHand || correcting !== null;
+
   const markers: Marker[] = turnDarts.flatMap((d, i) =>
     d.xMm !== undefined && d.yMm !== undefined
       ? [{ key: String(i), xMm: d.xMm, yMm: d.yMm, selected: turn?.firstDart !== undefined && turn.firstDart + i === correcting }]
@@ -80,7 +86,7 @@ export function PlayScreen({ game }: { game: X01State }) {
   );
 
   return (
-    <main className="play">
+    <main className={clsx('play', watching && 'is-watching')}>
       <ol className="scoreboard">
         {game.players.map((p, i) => (
           <li key={i} className={clsx('scoreboard-row', i === game.current && game.winner === null && 'is-current')}>
@@ -135,40 +141,44 @@ export function PlayScreen({ game }: { game: X01State }) {
         </p>
       </section>
 
-      <CameraPanel waiting={waiting} onEvent={reportOwn} onState={setOwnState} />
-      <CameraList />
-      {/* Bounce-outs and misses leave nothing to pull out, so no camera can end this turn. */}
-      {watched && !waiting && game.winner === null && (
-        <button
-          type="button"
-          onClick={() => {
-            for (let n = game.dartsInTurn; n < DARTS_PER_TURN; n++) throwDart(MISS);
-            // With no dart in the board there will be no takeout to wait for.
-            if (game.dartsInTurn === 0) setClearedAt(completedTurns(game) + 1);
-          }}
-        >
-          {t('play.restMissed')}
-        </button>
-      )}
-      {/* A way out when no takeout can be seen, for example after three darts entered by hand. */}
-      {watched && waiting && game.winner === null && (
-        <button
-          type="button"
-          onClick={() => {
-            clearBoard();
-            setClearedAt(completedTurns(game));
-          }}
-        >
-          {t('play.boardCleared')}
-        </button>
-      )}
+      <CameraPanel waiting={waiting} tools={more} small={showBoard} onEvent={reportOwn} onState={setOwnState} />
+      {(!watching || more) && <CameraList />}
 
-      <Board markers={markers} disabled={game.winner !== null && correcting === null} onDart={enter} />
+      {showBoard && <Board markers={markers} disabled={game.winner !== null && correcting === null} onDart={enter} />}
 
       <div className="play-actions">
-        <button type="button" onClick={() => { enter(MISS); }} disabled={game.winner !== null && correcting === null}>
-          {t('play.miss')}
-        </button>
+        {/* Bounce-outs and misses leave nothing to pull out, so no camera can end this turn. */}
+        {watched && !waiting && !(watching && showBoard) && game.winner === null && (
+          <button
+            type="button"
+            className="is-wide"
+            onClick={() => {
+              for (let n = game.dartsInTurn; n < DARTS_PER_TURN; n++) throwDart(MISS);
+              // With no dart in the board there will be no takeout to wait for.
+              if (game.dartsInTurn === 0) setClearedAt(completedTurns(game) + 1);
+            }}
+          >
+            {t('play.restMissed')}
+          </button>
+        )}
+        {/* A way out when no takeout can be seen, for example after three darts entered by hand. */}
+        {watched && waiting && !(watching && showBoard) && game.winner === null && (
+          <button
+            type="button"
+            className="is-wide"
+            onClick={() => {
+              clearBoard();
+              setClearedAt(completedTurns(game));
+            }}
+          >
+            {t('play.boardCleared')}
+          </button>
+        )}
+        {showBoard && (
+          <button type="button" onClick={() => { enter(MISS); }} disabled={game.winner !== null && correcting === null}>
+            {t('play.miss')}
+          </button>
+        )}
         {correcting !== null ? (
           <button type="button" onClick={() => { setCorrecting(null); }}>
             {t('play.cancel')}
@@ -178,19 +188,27 @@ export function PlayScreen({ game }: { game: X01State }) {
             {t('play.undo')}
           </button>
         )}
-        <button
-          type="button"
-          className={clsx(confirmEnd && 'danger')}
-          onClick={() => {
-            if (confirmEnd) quit();
-            else setConfirmEnd(true);
-          }}
-          onBlur={() => {
-            setConfirmEnd(false);
-          }}
-        >
-          {confirmEnd ? t('play.confirmEnd') : t('play.endGame')}
-        </button>
+        {watching && correcting === null && (
+          <button type="button" onClick={() => { setByHand(!byHand); }}>{t(byHand ? 'play.toCamera' : 'play.byHand')}</button>
+        )}
+        {watching && !showBoard && (
+          <button type="button" aria-expanded={more} onClick={() => { setMore(!more); }}>{t(more ? 'play.less' : 'play.more')}</button>
+        )}
+        {(!watching || more) && (
+          <button
+            type="button"
+            className={clsx(confirmEnd && 'danger', watching && 'is-wide')}
+            onClick={() => {
+              if (confirmEnd) quit();
+              else setConfirmEnd(true);
+            }}
+            onBlur={() => {
+              setConfirmEnd(false);
+            }}
+          >
+            {confirmEnd ? t('play.confirmEnd') : t('play.endGame')}
+          </button>
+        )}
       </div>
 
       {game.winner !== null && correcting === null && <WinOverlay game={game} winner={game.winner} />}
