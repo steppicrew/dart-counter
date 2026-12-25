@@ -1,3 +1,4 @@
+import { clsx } from 'clsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { keepAwake } from '../../camera/camera.ts';
@@ -22,6 +23,9 @@ export function JoinScreen({ offer, onLeave }: { offer: Signal | null; onLeave: 
   const [code, setCode] = useState('');
   const [alive, setAlive] = useState(false);
   const [waiting, setWaiting] = useState(false);
+  /** The camera is running: its picture fills the screen. */
+  const [live, setLive] = useState(false);
+  const [more, setMore] = useState(false);
   const peerRef = useRef<Peer | null>(null);
   const stateRef = useRef<CameraState>('off');
   const joining = useRef(false);
@@ -77,13 +81,14 @@ export function JoinScreen({ offer, onLeave }: { offer: Signal | null; onLeave: 
   }, []);
   const onState = useCallback((state: CameraState) => {
     note('own', 'state', { state });
+    setLive(state !== 'off' && state !== 'align');
     stateRef.current = state;
     peerRef.current?.send({ v: 1, type: 'state', state });
   }, []);
 
   return (
-    <main className="join">
-      <h1>{t('join.title')}</h1>
+    <main className={clsx('join', live && 'is-live')}>
+      {!live && <h1>{t('join.title')}</h1>}
       {step === 'start' && (
         <>
           <p>{t('join.intro')}</p>
@@ -110,6 +115,7 @@ export function JoinScreen({ offer, onLeave }: { offer: Signal | null; onLeave: 
           <CameraPanel
             autoStart
             waiting={waiting}
+            tools={more || !live}
             onState={onState}
             onLog={onLog}
             onEvent={(event) => {
@@ -117,7 +123,7 @@ export function JoinScreen({ offer, onLeave }: { offer: Signal | null; onLeave: 
               peerRef.current?.send({ v: 1, type: 'event', event });
             }}
           />
-          <ShareLog />
+          {(more || !live) && <ShareLog />}
         </>
       )}
       {(step === 'failed' || (step === 'linked' && !alive)) && (
@@ -127,7 +133,12 @@ export function JoinScreen({ offer, onLeave }: { offer: Signal | null; onLeave: 
         </>
       )}
       {error && <p className="camera-error" role="alert">{t(`camera.error.${error}`)}</p>}
-      <button type="button" onClick={onLeave}>{t('join.leave')}</button>
+      <div className="join-actions">
+        {live && (
+          <button type="button" aria-expanded={more} onClick={() => { setMore(!more); }}>{t(more ? 'play.less' : 'play.more')}</button>
+        )}
+        <button type="button" onClick={onLeave}>{t('join.leave')}</button>
+      </div>
     </main>
   );
 }

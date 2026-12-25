@@ -89,7 +89,7 @@ export function PlayScreen({ game }: { game: X01State }) {
   );
 
   return (
-    <main className={clsx('play', watching && 'is-watching')}>
+    <main className={clsx('play', watching && 'is-watching', watching && !showBoard && 'is-live')}>
       <ol className="scoreboard">
         {game.players.map((p, i) => (
           <li key={i} className={clsx('scoreboard-row', i === game.current && game.winner === null && 'is-current')}>
@@ -140,7 +140,7 @@ export function PlayScreen({ game }: { game: X01State }) {
               ? t('play.checkoutRoute', { name: current?.name ?? '', route: checkout.map((d) => formatDart(d, t)).join(' ') })
               : game.dartsInTurn === 0 && game.winner === null && current
                 ? t('play.upNext', { name: current.name })
-                : ' '}
+                : ''}
         </p>
       </section>
 
