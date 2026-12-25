@@ -40,12 +40,6 @@
     transform-origin: 0 0;
   }
 
-  .is-align & .camera-view {
-    position: relative;
-    flex: 1;
-    min-height: 0;
-  }
-
   video,
   .board-outline {
     position: absolute;
@@ -61,8 +55,6 @@
 
   // Full screen while aligning; the video element stays the same, so it keeps playing.
   .is-align & {
-    display: flex;
-    flex-direction: column;
     position: fixed;
     inset: 0;
     z-index: 30;
@@ -137,16 +129,16 @@
 }
 
 .align-bar {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: flex;
   flex-direction: column;
   gap: vars.$space;
   padding: vars.$space vars.$space * 2;
   padding-bottom: calc(env(safe-area-inset-bottom) + #{vars.$space});
-  background: vars.$color-bg;
-
-  p {
-    font-size: 0.875rem;
-  }
+  background: vars.$color-glass;
 
   select {
     flex: 1;
@@ -178,20 +170,24 @@
 .align-whole {
   position: absolute;
   right: vars.$space;
-  bottom: vars.$space;
+  top: calc(env(safe-area-inset-top) + 40%);
 }
 
-.align-warning {
+.align-hints {
   position: absolute;
   top: calc(env(safe-area-inset-top) + #{vars.$space});
   right: vars.$space;
   left: vars.$space;
   padding: vars.$space;
   border-radius: vars.$space;
-  background: rgb(0 0 0 / 75%);
-  color: vars.$marker;
+  background: vars.$color-glass;
   font-size: 0.875rem;
   pointer-events: none;
+}
+
+.align-warning {
+  margin-top: vars.$space * 0.5 !important;
+  color: vars.$marker;
 }
 
 .camera-side {
@@ -237,5 +233,115 @@
 
   button {
     flex: 1;
+  }
+}
+
+// Scoring: the picture fills the screen, and everything else lies on it, see-through.
+.is-live {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: vars.$space;
+  box-sizing: border-box;
+  height: 100dvh;
+  padding: vars.$space;
+  padding-top: calc(env(safe-area-inset-top) + #{vars.$space});
+  padding-bottom: calc(env(safe-area-inset-bottom) + #{vars.$space});
+  overflow: auto;
+
+  > * {
+    flex: none;
+  }
+
+  > .camera:not(.is-small) {
+    flex: 1 0 auto;
+    justify-content: flex-end;
+    min-height: 0;
+  }
+
+  .camera-stage {
+    position: fixed;
+    inset: 0;
+    aspect-ratio: auto;
+    max-height: none;
+    border-radius: 0;
+  }
+
+  .camera-side,
+  > :not(.camera) {
+    position: relative;
+    z-index: 1;
+  }
+
+  button:not(.primary),
+  .scoreboard-row,
+  .turn-dart.is-empty,
+  .camera-list-row,
+  .turn-hint:not(:empty),
+  .camera-side > p,
+  .share-log > p,
+  .link-ok {
+    background: vars.$color-glass;
+  }
+
+  .camera-list-row,
+  .turn-hint,
+  .camera-side > p,
+  .camera-error,
+  .link-ok {
+    align-self: flex-start;
+    padding: vars.$space * 0.5 vars.$space;
+    border-radius: vars.$space;
+    color: vars.$color-text;
+  }
+
+  .camera-error {
+    background: vars.$color-glass;
+    color: vars.$color-danger;
+  }
+
+  .link-ok,
+  .camera-status.is-ready {
+    color: vars.$color-accent;
+  }
+
+  .camera-status.is-takeout,
+  .camera-status.is-blocked {
+    color: vars.$marker;
+  }
+
+  .scoreboard-row.is-current {
+    background: rgb(38 48 64 / 85%);
+  }
+
+  // Two players side by side leave more room for the board.
+  .scoreboard {
+    flex-flow: row wrap;
+  }
+
+  .scoreboard-row {
+    flex: 1 1 40%;
+    min-width: 0;
+  }
+
+  .scoreboard-avg {
+    display: none;
+  }
+
+  .turn-header {
+    display: inline-flex;
+    padding: 2px vars.$space;
+    border-radius: vars.$space;
+    background: vars.$color-glass;
+    color: vars.$color-text;
+  }
+
+  .turn-hint {
+    display: table;
+    min-height: 0;
+  }
+
+  .turn-hint:empty {
+    display: none;
   }
 }

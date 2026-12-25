@@ -14,8 +14,14 @@ export type ProtocolMessage =
   /** Camera → host. */
   | { v: 1; type: 'state'; state: CameraState }
   | { v: 1; type: 'event'; event: DetectorEvent }
+  /** A line for the host's log. */
+  | { v: 1; type: 'log'; what: string; data: string }
   /** Host → camera: the turn is over, the darts have to come out. */
   | { v: 1; type: 'turn'; waiting: boolean };
+
+/** Longest `what` and `data` of a log line. */
+const MAX_WHAT = 40;
+const MAX_LOG_DATA = 1000;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const isNumber = (v: unknown, max: number): v is number => typeof v === 'number' && Math.abs(v) <= max;
@@ -41,6 +47,11 @@ export function parseMessage(text: string): ProtocolMessage | null {
     case 'event': {
       const event = parseEvent(m['event']);
       return event && { v: 1, type: 'event', event };
+    }
+    case 'log': {
+      const { what, data } = m;
+      if (typeof what !== 'string' || typeof data !== 'string') return null;
+      return what.length <= MAX_WHAT && data.length <= MAX_LOG_DATA ? { v: 1, type: 'log', what, data } : null;
     }
     default:
       return null;

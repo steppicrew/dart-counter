@@ -6,9 +6,10 @@ import { CameraFailure, FrameGrabber, keepAwake, openCamera, setZoom, type Camer
 import { loadCalibration } from '../../storage/calibration.ts';
 import type { CameraState } from '../../protocol/messages.ts';
 import type { DetectorEvent, DetectorStatus } from '../../vision/detector.ts';
-import { project, type Homography } from '../../vision/homography.ts';
+import { project, viewAngleDeg, type Homography } from '../../vision/homography.ts';
 import type { FromWorker, ToWorker } from '../../vision/worker.ts';
-import { MAX_RECORDING_MS, Recorder, saveFiles } from './recorder.ts';
+import { MAX_RECORDING_MS, Recorder, type Recording } from './recorder.ts';
+import { RecordingFiles } from './RecordingFiles.tsx';
 import { AlignOverlay } from './AlignOverlay.tsx';
 import { BoardOutline } from './BoardOutline.tsx';
 import { WHOLE_PICTURE, type View } from './view.ts';
@@ -16,6 +17,8 @@ import './CameraPanel.scss';
 
 /** About 8 pictures per second: enough to see when the board is still. */
 const FRAME_INTERVAL_MS = 120;
+/** The board may be this much higher than the free part of the screen. */
+const MAX_BEHIND = 1.35;
 
 type Phase =
   | { name: 'off'; error?: CameraError }
@@ -27,7 +30,7 @@ type Phase =
  * The phone's own camera as a scorer: open it, align the board, then report every
  * dart and takeout through `onEvent`.
  */
-export function CameraPanel({ waiting, autoStart = false, tools = true, small = false, onEvent, onState }: {
+export function CameraPanel({ waiting, autoStart = false, tools = true, small = false, onEvent, onState, onLog }: {
   waiting: boolean;
   /** Show the buttons for the camera itself. */
   tools?: boolean;
@@ -37,6 +40,8 @@ export function CameraPanel({ waiting, autoStart = false, tools = true, small = 
   autoStart?: boolean;
   onEvent: (e: DetectorEvent) => void;
   onState: (s: CameraState) => void;
+  /** Something worth a line in the log, see `storage/diary.ts`. */
+  onLog: (what: string, data: object) => void;
 }) {
   const { t } = useTranslation();
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -47,16 +52,22 @@ export function CameraPanel({ waiting, autoStart = false, tools = true, small = 
   const [view, setView] = useState<View>(WHOLE_PICTURE);
   const [bar, setBar] = useState<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
-  const [stage, setStage] = useState({ width: 0, height: 0 });
+  const sectionRef = useRef<HTMLElement>(null);
+  const sideRef = useRef<HTMLDivElement>(null);
+  const [stage, setStage] = useState<Stage>({ width: 0, height: 0, top: 0, bottom: 0 });
   /** What the detector saw last, and where the board is now. */
   const [reading, setReading] = useState<Pick<FromWorker, 'motion' | 'changedMm2' | 'homography'> | null>(null);
   const recorderRef = useRef<Recorder | null>(null);
-  const [recording, setRecording] = useState<'off' | 'on' | File[]>('off');
+  const [recording, setRecording] = useState<'off' | 'on' | Recording>('off');
   const workerRef = useRef<Worker | null>(null);
   const onEventRef = useRef(onEvent);
   useEffect(() => {
     onEventRef.current = onEvent;
   }, [onEvent]);
+  const onLogRef = useRef(onLog);
+  useEffect(() => {
+    onLogRef.current = onLog;
+  }, [onLog]);
 
   // One effect owns the stream: whatever ends it, the camera light goes out.
   useEffect(() => {
@@ -116,6 +127,11 @@ export function CameraPanel({ waiting, autoStart = false, tools = true, small = 
     };
     post({ type: 'start', homography: watching.homography, kind: watching.kind });
 
+    const { homography, kind, width, height } = watching;
+    onLogRef.current('aligned', { kind, width, height, angle: viewAngleDeg(homography), homography });
+    let logged = '';
+    let sentAt = 0;
+
     const grabber = new FrameGrabber();
     let timer = 0;
     const next = () => {
@@ -131,6 +147,7 @@ export function CameraPanel({ waiting, autoStart = false, tools = true, small = 
           return;
         }
         const data = image.data.buffer;
+        sentAt = performance.now();
         post({ type: 'frame', data, width: image.width, height: image.height, tMs: performance.now() }, [data]);
       }, FRAME_INTERVAL_MS);
     };
@@ -138,6 +155,12 @@ export function CameraPanel({ waiting, autoStart = false, tools = true, small = 
       setStatus(data.status);
       setReading(data);
       recorderRef.current?.log(data);
+      // The same finding again and again is worth one line.
+      if (data.seen && data.seen !== logged) {
+        logged = data.seen;
+        const { seen, status, changedMm2, motion } = data;
+        if (seen !== 'same') onLogRef.current('saw', { seen, status, changedMm2, motion, tookMs: performance.now() - sentAt, ...(data.events.length > 0 && { homography: data.homography }) });
+      }
       for (const event of data.events) onEventRef.current(event);
       next();
     };
@@ -205,14 +228,18 @@ export function CameraPanel({ waiting, autoStart = false, tools = true, small = 
   useEffect(() => () => void stopRecordingRef.current(), [phase.name]);
 
   useEffect(() => {
-    const element = stageRef.current;
-    if (!element) return;
+    const [element, section, side] = [stageRef.current, sectionRef.current, sideRef.current];
+    if (!element || !section) return;
     const observer = new ResizeObserver(() => {
-      setStage({ width: element.clientWidth, height: element.clientHeight });
+      const all = element.getBoundingClientRect();
+      // The picture may lie behind the whole screen; nothing covers it between the section's top and the buttons.
+      const top = Math.max(0, section.getBoundingClientRect().top - all.top);
+      const end = side && !small ? side.getBoundingClientRect().top : all.bottom;
+      setStage({ width: all.width, height: all.height, top, bottom: Math.max(0, all.bottom - end) });
     });
-    observer.observe(element);
+    for (const e of [element, section, side]) if (e) observer.observe(e);
     return () => { observer.disconnect(); };
-  }, []);
+  }, [phase.name, small]);
 
   const autoStarted = useRef(false);
   useEffect(() => {
@@ -230,8 +257,13 @@ export function CameraPanel({ waiting, autoStart = false, tools = true, small = 
   } as CSSProperties;
   const message = status === 'blocked' ? 'blocked' : waiting ? 'takeout' : status;
 
+  // Also after the camera was turned off, so that the recording isn't lost.
+  const recordingFiles = typeof recording === 'object' && (
+    <RecordingFiles recording={recording} onDone={() => { setRecording('off'); }} />
+  );
+
   return (
-    <section className={clsx('camera', `is-${phase.name}`, small && 'is-small')}>
+    <section ref={sectionRef} className={clsx('camera', `is-${phase.name}`, small && 'is-small')}>
       {(phase.name === 'off' || phase.name === 'opening') && (
         <>
           <button type="button" className="primary" disabled={phase.name === 'opening'} onClick={() => void open()}>
@@ -242,6 +274,7 @@ export function CameraPanel({ waiting, autoStart = false, tools = true, small = 
               {t(`camera.error.${phase.error}`)}
             </p>
           )}
+          {recordingFiles && <div className="camera-buttons">{recordingFiles}</div>}
         </>
       )}
 
@@ -273,7 +306,7 @@ export function CameraPanel({ waiting, autoStart = false, tools = true, small = 
       </div>
 
       {watching && (
-        <div className="camera-side">
+        <div ref={sideRef} className="camera-side">
           <p className={`camera-status is-${message}`} role="status">
             {t(`camera.status.${message}`)}
           </p>
@@ -314,11 +347,7 @@ export function CameraPanel({ waiting, autoStart = false, tools = true, small = 
             {recording === 'on' && (
               <button type="button" className="is-recording" onClick={() => void stopRecording()}>{t('camera.stopRecording')}</button>
             )}
-            {Array.isArray(recording) && (
-              <button type="button" className="primary" onClick={() => void saveFiles(recording).then(() => { setRecording('off'); })}>
-                {t('camera.saveRecording')}
-              </button>
-            )}
+            {recordingFiles}
           </div>
         </div>
       )}
@@ -326,14 +355,27 @@ export function CameraPanel({ waiting, autoStart = false, tools = true, small = 
   );
 }
 
-/** The part of the picture around the board, with room for flights. */
-function boardView(h: Homography, picture: { width: number; height: number }, stage: { width: number; height: number }): View {
+/** The picture's place on the screen, and how much of its top and bottom lies behind something else. */
+interface Stage {
+  width: number;
+  height: number;
+  top: number;
+  bottom: number;
+}
+
+/**
+ * The part of the picture around the board, with room for flights, in the middle of what
+ * is not covered. It may reach a bit behind the rest, which is see-through.
+ */
+function boardView(h: Homography, picture: { width: number; height: number }, stage: Stage): View {
   const fit = Math.min(stage.width / picture.width, stage.height / picture.height);
   if (!fit) return WHOLE_PICTURE;
   const points = Array.from({ length: 12 }, (_, i) => project(h, 235 * Math.cos((i * Math.PI) / 6), 235 * Math.sin((i * Math.PI) / 6)));
   const xs = points.map((p) => p.x * fit + (stage.width - picture.width * fit) / 2);
   const ys = points.map((p) => p.y * fit + (stage.height - picture.height * fit) / 2);
   const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  const scale = Math.min(8, stage.width / (right - left), stage.height / (bottom - top));
-  return { scale, x: stage.width / 2 - ((left + right) / 2) * scale, y: stage.height / 2 - ((top + bottom) / 2) * scale };
+  const free = Math.max(0, stage.height - stage.top - stage.bottom);
+  const scale = Math.min(8, stage.width / (right - left), Math.min(stage.height, Math.max(free * MAX_BEHIND, 200)) / (bottom - top));
+  const middle = stage.top + free / 2;
+  return { scale, x: stage.width / 2 - ((left + right) / 2) * scale, y: middle - ((top + bottom) / 2) * scale };
 }

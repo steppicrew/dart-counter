@@ -34,6 +34,8 @@ export default defineConfig(({ mode }) => ({
       },
     }),
   ],
+  // Tells which version wrote a log.
+  define: { 'import.meta.env.VITE_BUILT_AT': JSON.stringify(new Date().toISOString()) },
   test: {
     include: ['src/**/*.test.ts'],
   },

@@ -7,15 +7,18 @@ import { correctableTurn, DARTS_PER_TURN, threeDartAverage, type X01State } from
 import type { FusionEvent } from '../fusion/fusion.ts';
 import { CameraPanel } from './camera/CameraPanel.tsx';
 import { CameraList } from './link/CameraList.tsx';
-import { clearBoard, listen, reportOwn, setOwnState, setWaiting, useHostStore } from './link/hostStore.ts';
+import { clearBoard, listen, OWN_CAMERA, reportOwn, setOwnState, setWaiting, useHostStore } from './link/hostStore.ts';
 import { Board, type Marker } from './board/Board.tsx';
 import { formatAverage, formatDart } from './format.ts';
 import { useGameStore, type ThrownDart } from './gameStore.ts';
+import { note } from '../storage/diary.ts';
+import { ShareLog } from './ShareLog.tsx';
 import { WinOverlay } from './WinOverlay.tsx';
 import './PlayScreen.scss';
 
 const MISS: ThrownDart = { segment: 0, multiplier: 0 };
 
+const logOwn = (what: string, data: object) => { note(OWN_CAMERA, what, data); };
 
 export function PlayScreen({ game }: { game: X01State }) {
   const { t, i18n } = useTranslation();
@@ -61,7 +64,7 @@ export function PlayScreen({ game }: { game: X01State }) {
       const { xMm, yMm } = event;
       const { segment, multiplier } = scoreAt(xMm, yMm);
       throwDart({ segment, multiplier, xMm, yMm, unsure: event.unsure });
-    }
+    } else note('host', 'ignored, the turn is over');
   };
   const onCameraRef = useRef(onCamera);
   useEffect(() => {
@@ -86,7 +89,7 @@ export function PlayScreen({ game }: { game: X01State }) {
   );
 
   return (
-    <main className={clsx('play', watching && 'is-watching')}>
+    <main className={clsx('play', watching && 'is-watching', watching && !showBoard && 'is-live')}>
       <ol className="scoreboard">
         {game.players.map((p, i) => (
           <li key={i} className={clsx('scoreboard-row', i === game.current && game.winner === null && 'is-current')}>
@@ -137,12 +140,13 @@ export function PlayScreen({ game }: { game: X01State }) {
               ? t('play.checkoutRoute', { name: current?.name ?? '', route: checkout.map((d) => formatDart(d, t)).join(' ') })
               : game.dartsInTurn === 0 && game.winner === null && current
                 ? t('play.upNext', { name: current.name })
-                : ' '}
+                : ''}
         </p>
       </section>
 
-      <CameraPanel waiting={waiting} tools={more} small={showBoard} onEvent={reportOwn} onState={setOwnState} />
+      <CameraPanel waiting={waiting} tools={more} small={showBoard} onEvent={reportOwn} onState={setOwnState} onLog={logOwn} />
       {(!watching || more) && <CameraList />}
+      {(watched || more) && (!watching || more) && <ShareLog />}
 
       {showBoard && <Board markers={markers} disabled={game.winner !== null && correcting === null} onDart={enter} />}
 

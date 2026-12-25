@@ -24,6 +24,9 @@ export type DetectorEvent =
   /** All darts have been pulled out. */
   | { type: 'takeout' };
 
+/** `confirming`: something new, but not seen twice yet. */
+export type Seen = Reading['kind'] | 'first view' | 'confirming';
+
 export interface DetectorResult {
   status: DetectorStatus;
   events: DetectorEvent[];
@@ -31,6 +34,8 @@ export interface DetectorResult {
   motion: number;
   /** Area that looked different from the last still view when the board was last judged. */
   changedMm2: number;
+  /** What the board was judged to show, if it was judged in this frame. For the log. */
+  seen: Seen | null;
   /** The alignment now: it follows a phone or board that moved a little. */
   homography: Homography;
 }
@@ -54,6 +59,10 @@ const LOOK_AGAIN_MS = 400;
 const CONFIRM_MS = 200;
 /** If it never looks the same twice, the latest view counts. */
 const CONFIRM_LIMIT_MS = 1500;
+/** But not before this many looks: a slow phone may need long for each. */
+const MIN_LOOKS = 4;
+/** A dart was seen twice if this much of it still looks the same. */
+const KEPT_SHARE = 0.9;
 /** A little motion that never ends (a swaying lamp) must not keep the app from looking. */
 const RESTLESS_MS = 1500;
 /** Share of cells that may differ between two frames of a still scene. */
@@ -141,9 +150,10 @@ export class Detector {
   private restlessSince: number | null = null;
   private blockedSince: number | null = null;
   private changedMm2 = 0;
+  private seen: Seen | null = null;
   private judged = false;
   /** Something new was seen, and this is the view to confirm it against. */
-  private pending: { view: View; since: number } | null = null;
+  private pending: { view: View; reading: Reading; since: number; looks: number } | null = null;
   private lastRealign = -Infinity;
   /** The board as last seen at rest, and as it was before the first dart. */
   private last: View | null = null;
@@ -175,13 +185,14 @@ export class Detector {
   }
 
   process(frame: Frame, tMs: number): DetectorResult {
+    this.seen = null;
     const map = this.mapFor(frame);
     const coarse = sampleCoarse(frame, map);
     const motion = this.coarse === null ? 0 : motionShare(this.coarse, coarse);
     const moving = this.coarse === null || motion > MOTION_SHARE;
     this.peakMotion = Math.max(this.peakMotion, motion);
     this.coarse = coarse;
-    const answer = (events: DetectorEvent[] = []) => ({ status: this.status, events, motion, changedMm2: this.changedMm2, homography: this.h });
+    const answer = (events: DetectorEvent[] = []) => ({ status: this.status, events, motion, changedMm2: this.changedMm2, seen: this.seen, homography: this.h });
 
     if (motion > HAND_SHARE) {
       this.restlessSince = null;
@@ -213,6 +224,7 @@ export class Detector {
       this.last = view;
       this.empty = view;
       this.status = 'ready';
+      this.seen = 'first view';
       return [];
     }
     // The phone or the board may have moved a little: lay the view over the empty board.
@@ -239,11 +251,18 @@ export class Detector {
     this.coarse = sampleCoarse(frame, this.mapFor(frame));
 
     const events: DetectorEvent[] = [];
+    this.seen = reading.kind;
     if (reading.kind === 'darts' || reading.kind === 'nudged' || reading.kind === 'takeout' || reading.kind === 'removed') {
       const { pending } = this;
-      const steady = pending && sum(findBlobs(this.changes(view.rgb, pending.view))) * MM * MM < MIN_DART_MM2;
-      if (!steady && (!pending || tMs - pending.since < CONFIRM_LIMIT_MS)) {
-        this.pending = { view, since: pending?.since ?? tMs };
+      const since = pending && this.changes(view.rgb, pending.view);
+      const steady = since && sum(findBlobs(since)) * MM * MM < MIN_DART_MM2;
+      if (!steady && since && pending.reading.kind === 'darts' && this.isKept(pending.view, this.last, since)) {
+        // The next dart came before this one was confirmed. It will be found in the next look.
+        ({ view, reading } = pending);
+        this.seen = reading.kind;
+      } else if (!steady && (!pending || pending.looks < MIN_LOOKS || tMs - pending.since < CONFIRM_LIMIT_MS)) {
+        this.seen = 'confirming';
+        this.pending = { view, reading, since: pending?.since ?? tMs, looks: (pending?.looks ?? 0) + 1 };
         this.status = 'moving';
         return events;
       }
@@ -336,6 +355,19 @@ export class Detector {
     if (tips.length === 0 && clutter <= MAX_CLUTTER_MM2) return { kind: 'unclear' };
     if (tips.length === 0 || tips.length > MAX_DARTS || sum(rest) * MM * MM > MAX_CLUTTER_MM2) return { kind: 'blocked' };
     return { kind: 'darts', tips };
+  }
+
+  /** Does what was new in `view` still look the same, going by the changes `since` then? */
+  private isKept(view: View, last: View, since: Uint8Array): boolean {
+    let total = 0;
+    let kept = 0;
+    for (const blob of findBlobs(this.changes(view.rgb, last))) {
+      for (const i of blob.pixels) {
+        total++;
+        if (since[i] !== STRONG) kept++;
+      }
+    }
+    return kept > total * KEPT_SHARE;
   }
 
   private changes(rgb: Uint8Array, ref: View): Uint8Array {
