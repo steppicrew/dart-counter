@@ -16,18 +16,8 @@
     padding-bottom: calc(env(safe-area-inset-bottom) + #{vars.$space});
     overflow: auto;
 
-    > * {
+    > :not(.camera) {
       flex: none;
-    }
-
-    .camera:not(.is-small) {
-      flex: 1 0 200px;
-    }
-
-    .camera:not(.is-small) .camera-stage {
-      flex: 1;
-      aspect-ratio: auto;
-      max-height: none;
     }
 
     // Leaves room for everything else, so that the buttons stay in view.
@@ -176,4 +166,9 @@
     margin-bottom: vars.$space;
     color: vars.$color-text-muted;
   }
+}
+
+.share-log {
+  display: grid;
+  gap: vars.$space * 0.5;
 }

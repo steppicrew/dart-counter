@@ -105,6 +105,17 @@ describe('detector', () => {
     expect(e?.type === 'dart' && Math.hypot(e.xMm - 8, e.yMm - 42)).toBeLessThan(7);
   });
 
+  it('counts both when the second dart comes before the first is confirmed', () => {
+    const rig = new Rig(cam);
+    const rnd = random(8);
+    const [a, b] = [fieldCenter(20, 'outerSingle'), fieldCenter(3, 'innerSingle')].map((s) => randomDart(s.x, s.y, rnd));
+    if (!a || !b) throw new Error('two darts');
+    // Moving, still, still, and looked at once.
+    const events = rig.show([a], {}, 5).events;
+    events.push(...rig.show([a, b], {}, 14).events);
+    expect(events.map((e) => e.type === 'dart' && scoreAt(e.xMm, e.yMm).score)).toEqual([20, 3]);
+  });
+
   it('does not take a dart that falls out for a takeout', () => {
     const rig = new Rig(cam);
     const s = fieldCenter(20, 'outerSingle');

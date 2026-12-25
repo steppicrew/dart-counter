@@ -29,6 +29,15 @@
   padding: vars.$space * 2;
 }
 
+.join-actions {
+  display: flex;
+  gap: vars.$space;
+
+  button {
+    flex: 1;
+  }
+}
+
 .qr,
 .qr-video {
   align-self: center;

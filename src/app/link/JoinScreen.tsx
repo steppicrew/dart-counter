@@ -1,12 +1,15 @@
+import { clsx } from 'clsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { keepAwake } from '../../camera/camera.ts';
+import { compact, note } from '../../storage/diary.ts';
 import type { CameraState } from '../../protocol/messages.ts';
 import { Peer } from '../../transport/peer.ts';
 import type { Signal } from '../../transport/signal.ts';
 import { CameraPanel } from '../camera/CameraPanel.tsx';
 import { QrCode } from './QrCode.tsx';
 import { QrScanner } from './QrScanner.tsx';
+import { ShareLog } from '../ShareLog.tsx';
 import { useCameraStream } from './useCameraStream.ts';
 import './link.scss';
 
@@ -20,6 +23,9 @@ export function JoinScreen({ offer, onLeave }: { offer: Signal | null; onLeave: 
   const [code, setCode] = useState('');
   const [alive, setAlive] = useState(false);
   const [waiting, setWaiting] = useState(false);
+  /** The camera is running: its picture fills the screen. */
+  const [live, setLive] = useState(false);
+  const [more, setMore] = useState(false);
   const peerRef = useRef<Peer | null>(null);
   const stateRef = useRef<CameraState>('off');
   const joining = useRef(false);
@@ -43,6 +49,7 @@ export function JoinScreen({ offer, onLeave }: { offer: Signal | null; onLeave: 
         },
         onAlive: (now) => {
           setAlive(now);
+          note('own', now ? 'connected to host' : 'lost host');
           if (!now) return;
           // The host may have missed changes while the connection was down.
           peer.send({ v: 1, type: 'state', state: stateRef.current });
@@ -67,14 +74,21 @@ export function JoinScreen({ offer, onLeave }: { offer: Signal | null; onLeave: 
     else setStep('scan');
   };
 
+  /** Into this phone's log and the host's, so that either tells what this camera saw. */
+  const onLog = useCallback((what: string, data: object) => {
+    note('own', what, data);
+    peerRef.current?.send({ v: 1, type: 'log', what, data: compact(data) });
+  }, []);
   const onState = useCallback((state: CameraState) => {
+    note('own', 'state', { state });
+    setLive(state !== 'off' && state !== 'align');
     stateRef.current = state;
     peerRef.current?.send({ v: 1, type: 'state', state });
   }, []);
 
   return (
-    <main className="join">
-      <h1>{t('join.title')}</h1>
+    <main className={clsx('join', live && 'is-live')}>
+      {!live && <h1>{t('join.title')}</h1>}
       {step === 'start' && (
         <>
           <p>{t('join.intro')}</p>
@@ -101,9 +115,15 @@ export function JoinScreen({ offer, onLeave }: { offer: Signal | null; onLeave: 
           <CameraPanel
             autoStart
             waiting={waiting}
+            tools={more || !live}
             onState={onState}
-            onEvent={(event) => peerRef.current?.send({ v: 1, type: 'event', event })}
+            onLog={onLog}
+            onEvent={(event) => {
+              note('own', 'report', event);
+              peerRef.current?.send({ v: 1, type: 'event', event });
+            }}
           />
+          {(more || !live) && <ShareLog />}
         </>
       )}
       {(step === 'failed' || (step === 'linked' && !alive)) && (
@@ -113,7 +133,12 @@ export function JoinScreen({ offer, onLeave }: { offer: Signal | null; onLeave: 
         </>
       )}
       {error && <p className="camera-error" role="alert">{t(`camera.error.${error}`)}</p>}
-      <button type="button" onClick={onLeave}>{t('join.leave')}</button>
+      <div className="join-actions">
+        {live && (
+          <button type="button" aria-expanded={more} onClick={() => { setMore(!more); }}>{t(more ? 'play.less' : 'play.more')}</button>
+        )}
+        <button type="button" onClick={onLeave}>{t('join.leave')}</button>
+      </div>
     </main>
   );
 }

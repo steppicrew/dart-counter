@@ -178,9 +178,9 @@ export function AlignOverlay({ stream, videoRef, bar, view, style, onView, onCam
     const area = svg.parentElement?.getBoundingClientRect();
     if (!area) return;
     const scale = Math.min(MAX_SCALE, Math.max(1, next.scale));
-    // Never past the picture's edge.
-    const clamp = (v: number, size: number) => Math.min(0, Math.max(size * (1 - scale), v));
-    onView({ scale, x: clamp(next.x, area.width), y: clamp(next.y, area.height) });
+    // Never past the picture's edge, except to pull it out from under the bar.
+    const clamp = (v: number, size: number, covered = 0) => Math.min(0, Math.max(size * (1 - scale) - covered, v));
+    onView({ scale, x: clamp(next.x, area.width), y: clamp(next.y, area.height, bar?.offsetHeight) });
   };
 
   const twoFingers = () => {
@@ -301,9 +301,16 @@ export function AlignOverlay({ stream, videoRef, bar, view, style, onView, onCam
         ))}
       </BoardOutline>
       <canvas ref={loupeRef} className="align-loupe" width={LOUPE_PX * 2} height={LOUPE_PX * 2} hidden={active === null} />
-      {/* Over the picture: a line in the bar would resize the picture in the middle of a drag. */}
-      {tooFlat && active === null && <p className="align-warning">{t('camera.align.tooFlat')}</p>}
-      {view.scale > 1 && (
+      {/* Out of the way during a drag: it may cover a point. */}
+      {active === null && (
+        <div className="align-hints">
+          <p role={failed ? 'alert' : undefined} className={failed ? 'camera-error' : undefined}>
+            {t(`camera.align.${failed ? 'failed' : searching ? 'searching' : placed === 'found' ? 'found' : 'hint'}`)}
+          </p>
+          {tooFlat && <p className="align-warning">{t('camera.align.tooFlat')}</p>}
+        </div>
+      )}
+      {(view.scale > 1 || view.y !== 0) && (
         <button type="button" className="align-whole" onClick={() => { onView(WHOLE_PICTURE); }}>
           {t('camera.align.whole')}
         </button>
@@ -311,25 +318,20 @@ export function AlignOverlay({ stream, videoRef, bar, view, style, onView, onCam
       {bar &&
         createPortal(
           <>
-            <p role={failed ? 'alert' : undefined} className={failed ? 'camera-error' : undefined}>
-              {t(`camera.align.${failed ? 'failed' : searching ? 'searching' : placed === 'found' ? 'found' : 'hint'}`)}
-            </p>
-            <div className="camera-buttons">
+            <div className="align-row">
               {KINDS.map((k) => (
                 <button key={k} type="button" aria-pressed={k === kind} onClick={() => { setKind(k); setFailed(false); }}>
                   {t(`camera.align.kind.${k}`)}
                 </button>
               ))}
-            </div>
-            {cameras.length > 1 && (
-              <div className="align-row">
+              {cameras.length > 1 && (
                 <select aria-label={t('camera.align.camera')} value={camera ?? ''} onChange={(e) => { onCamera(e.target.value); }}>
                   {cameras.map((c, i) => (
                     <option key={c.id} value={c.id}>{c.label || `${t('camera.align.camera')} ${i + 1}`}</option>
                   ))}
                 </select>
-              </div>
-            )}
+              )}
+            </div>
             {zoom && (
               <label className="align-row">
                 <span>{t('camera.align.zoom')}</span>

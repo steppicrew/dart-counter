@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { Fusion, type FusionEvent } from '../../fusion/fusion.ts';
+import { note } from '../../storage/diary.ts';
 import type { CameraState, ProtocolMessage } from '../../protocol/messages.ts';
 import { Peer } from '../../transport/peer.ts';
 import type { Signal } from '../../transport/signal.ts';
@@ -34,7 +35,10 @@ let waiting = false;
 let listener: ((e: FusionEvent) => void) | null = null;
 
 const emit = (events: FusionEvent[]) => {
-  for (const e of events) listener?.(e);
+  for (const e of events) {
+    note('host', 'counted', e);
+    listener?.(e);
+  }
 };
 
 /** The play screen's subscription to darts and takeouts. */
@@ -58,16 +62,19 @@ function setState(id: string, alive: boolean, state: CameraState): void {
 
 export function setOwnState(state: CameraState): void {
   if (useHostStore.getState().ownState === state) return;
+  note(OWN_CAMERA, 'state', { state });
   useHostStore.setState({ ownState: state });
   setState(OWN_CAMERA, true, state);
 }
 
 export function reportOwn(event: DetectorEvent): void {
+  note(OWN_CAMERA, 'report', event);
   emit(fusion.report(OWN_CAMERA, event, performance.now()));
 }
 
 /** For when the player says that the board is empty. */
 export function clearBoard(): void {
+  note('host', 'board cleared by hand');
   fusion.clear();
 }
 
@@ -91,10 +98,16 @@ export async function invite(onConnected: () => void): Promise<string> {
   const id = `camera-${n}`;
   const { peer, code } = await Peer.invite({
     onMessage: (msg: ProtocolMessage) => {
-      if (msg.type === 'state') update(id, { state: msg.state });
-      else if (msg.type === 'event') emit(fusion.report(id, msg.event, performance.now()));
+      if (msg.type === 'state') {
+        note(id, 'state', { state: msg.state });
+        update(id, { state: msg.state });
+      } else if (msg.type === 'event') {
+        note(id, 'report', msg.event);
+        emit(fusion.report(id, msg.event, performance.now()));
+      } else if (msg.type === 'log') note(id, msg.what, msg.data);
     },
     onAlive: (alive) => {
+      note(id, alive ? 'connected' : 'lost');
       if (alive && !peers.has(id)) {
         peers.set(id, peer);
         if (pending === peer) pending = null;
