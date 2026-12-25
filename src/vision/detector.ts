@@ -47,6 +47,13 @@ const MOTION_RADIUS_MM = 190;
 const SETTLE_MS = 300;
 /** A still board is looked at again this often, because a dart may arrive without much motion. */
 const LOOK_AGAIN_MS = 400;
+/**
+ * What was seen must look the same this much later. A dart can strike in the very moment the
+ * board is looked at, blurred and swinging, and then looks like two.
+ */
+const CONFIRM_MS = 200;
+/** If it never looks the same twice, the latest view counts. */
+const CONFIRM_LIMIT_MS = 1500;
 /** A little motion that never ends (a swaying lamp) must not keep the app from looking. */
 const RESTLESS_MS = 1500;
 /** Share of cells that may differ between two frames of a still scene. */
@@ -70,6 +77,11 @@ const MIN_DART_MM2 = 90;
  */
 const MIN_EXTRA_DART_MM2 = 250;
 const MIN_EXTRA_CONFIDENCE = 0.6;
+/** Share of a knocked dart's change that lies where the dart was before. A new dart covers mostly new ground. */
+const NUDGE_OVERLAP = 0.3;
+/** How far a knocked dart may move at its tip, and at its flight, in the top view. */
+const NUDGE_MM = 8;
+const NUDGE_FLIGHT_MM = 35;
 /** Below this, a change is noise and may become part of the reference. */
 const QUIET_MM2 = 40;
 const MAX_DART_MM2 = 14_000;
@@ -105,11 +117,18 @@ export interface Tip {
   axisY: number;
 }
 
+/** A dart as it lies in the top view, from its tip to the far end of its flight. */
+interface Shape extends Tip {
+  lengthMm: number;
+}
+
 type Reading =
   | { kind: 'same' }
   /** Something small that is no dart. */
   | { kind: 'unclear' }
-  | { kind: 'takeout' } | { kind: 'removed' } | { kind: 'darts'; tips: Tip[] } | { kind: 'blocked' };
+  /** Only darts that were there before have moved, because one was hit by another. */
+  | { kind: 'nudged' }
+  | { kind: 'takeout' } | { kind: 'removed' } | { kind: 'darts'; tips: Shape[] } | { kind: 'blocked' };
 
 export class Detector {
   private h: Homography;
@@ -123,11 +142,15 @@ export class Detector {
   private blockedSince: number | null = null;
   private changedMm2 = 0;
   private judged = false;
+  /** Something new was seen, and this is the view to confirm it against. */
+  private pending: { view: View; since: number } | null = null;
   private lastRealign = -Infinity;
   /** The board as last seen at rest, and as it was before the first dart. */
   private last: View | null = null;
   private empty: View | null = null;
   private inBoard = 0;
+  /** The darts reported since the board was empty. */
+  private known: Shape[] = [];
   /** Most movement seen since the last still view. */
   private peakMotion = 0;
   private status: DetectorStatus = 'moving';
@@ -142,10 +165,12 @@ export class Detector {
     this.last = null;
     this.empty = null;
     this.inBoard = 0;
+    this.known = [];
     this.stillSince = null;
     this.restlessSince = null;
     this.blockedSince = null;
     this.judged = false;
+    this.pending = null;
     this.status = 'moving';
   }
 
@@ -158,8 +183,10 @@ export class Detector {
     this.coarse = coarse;
     const answer = (events: DetectorEvent[] = []) => ({ status: this.status, events, motion, changedMm2: this.changedMm2, homography: this.h });
 
-    if (motion > HAND_SHARE) this.restlessSince = null;
-    else this.restlessSince ??= tMs;
+    if (motion > HAND_SHARE) {
+      this.restlessSince = null;
+      this.pending = null;
+    } else this.restlessSince ??= tMs;
     if (moving) {
       this.stillSince = null;
       this.judged = false;
@@ -167,12 +194,13 @@ export class Detector {
         this.status = 'moving';
         return answer();
       }
-      this.restlessSince = tMs;
-      return answer(this.judge(frame, tMs));
+      const events = this.judge(frame, tMs);
+      this.restlessSince = this.pending ? tMs - RESTLESS_MS + CONFIRM_MS : tMs;
+      return answer(events);
     }
     this.stillSince ??= tMs;
     if (tMs - this.stillSince < SETTLE_MS) return answer();
-    if (this.judged && tMs - this.stillSince < SETTLE_MS + LOOK_AGAIN_MS) return answer();
+    if (this.judged && tMs - this.stillSince < SETTLE_MS + (this.pending ? CONFIRM_MS : LOOK_AGAIN_MS)) return answer();
     this.stillSince = tMs - SETTLE_MS;
     this.restlessSince = tMs;
     this.judged = true;
@@ -180,7 +208,7 @@ export class Detector {
   }
 
   private judge(frame: Frame, tMs: number): DetectorEvent[] {
-    let view = makeView(warp(frame, this.mapFor(frame)));
+    let view = this.view(frame);
     if (!this.last || !this.empty) {
       this.last = view;
       this.empty = view;
@@ -191,7 +219,7 @@ export class Detector {
     const moved = register(view.layers, this.empty.layers);
     if (moved && shiftMm(moved) > STILL_SHIFT_MM) {
       this.setHomography(compose(this.h, moved));
-      view = makeView(warp(frame, this.mapFor(frame)));
+      view = this.view(frame);
     }
     let reading = this.read(view, this.last, this.empty);
     if (reading.kind === 'blocked' && tMs - this.lastRealign > 1000) {
@@ -201,7 +229,7 @@ export class Detector {
       if (refined) {
         const before = this.h;
         this.setHomography(refined.h);
-        const again = makeView(warp(frame, this.mapFor(frame)));
+        const again = this.view(frame);
         reading = this.read(again, this.last, this.empty);
         if (reading.kind === 'blocked') this.setHomography(before);
         else view = again;
@@ -211,6 +239,16 @@ export class Detector {
     this.coarse = sampleCoarse(frame, this.mapFor(frame));
 
     const events: DetectorEvent[] = [];
+    if (reading.kind === 'darts' || reading.kind === 'nudged' || reading.kind === 'takeout' || reading.kind === 'removed') {
+      const { pending } = this;
+      const steady = pending && sum(findBlobs(this.changes(view.rgb, pending.view))) * MM * MM < MIN_DART_MM2;
+      if (!steady && (!pending || tMs - pending.since < CONFIRM_LIMIT_MS)) {
+        this.pending = { view, since: pending?.since ?? tMs };
+        this.status = 'moving';
+        return events;
+      }
+    }
+    this.pending = null;
     switch (reading.kind) {
       case 'blocked':
         this.blockedSince ??= tMs;
@@ -225,6 +263,7 @@ export class Detector {
         // Without a hand in the picture the dart fell out by itself, and the turn goes on.
         if (this.peakMotion >= HAND_SHARE) events.push({ type: 'takeout' });
         this.inBoard = 0;
+        this.known = [];
         this.empty = view;
         break;
       case 'removed':
@@ -237,9 +276,13 @@ export class Detector {
         for (const tip of reading.tips) {
           if (this.inBoard >= MAX_DARTS) break;
           this.inBoard++;
+          this.known.push(tip);
           const at = toStandard(this.kind, tip.xMm, tip.yMm);
-          events.push({ type: 'dart', ...tip, xMm: at.x, yMm: at.y });
+          const { axisX, axisY, confidence } = tip;
+          events.push({ type: 'dart', xMm: at.x, yMm: at.y, axisX, axisY, confidence });
         }
+        break;
+      case 'nudged':
         break;
       case 'unclear':
         // Not taken over into the reference: a dart that was missed would else be part of
@@ -260,19 +303,19 @@ export class Detector {
   }
 
   private read(view: View, last: View, empty: View): Reading {
-    const mask = difference(view.rgb, last);
+    const mask = this.changes(view.rgb, last);
     const blobs = findBlobs(mask);
     const clutter = sum(blobs) * MM * MM;
     this.changedMm2 = clutter;
     if (clutter < MIN_DART_MM2) return { kind: clutter < QUIET_MM2 ? 'same' : 'unclear' };
 
     if (this.inBoard > 0) {
-      const sinceEmpty = difference(view.rgb, empty);
+      const sinceEmpty = this.changes(view.rgb, empty);
       const left = findBlobs(sinceEmpty);
       const leftMm2 = sum(left) * MM * MM;
       // After a hand, some difference may stay: another shadow, a field pushed in.
       const hand = this.peakMotion >= HAND_SHARE;
-      if (leftMm2 < MIN_DART_MM2 || (hand && leftMm2 <= MAX_CLUTTER_MM2 && findDarts(sinceEmpty, left, this.h).tips.length === 0)) {
+      if (leftMm2 < MIN_DART_MM2 || (hand && leftMm2 <= MAX_CLUTTER_MM2 && findDarts(sinceEmpty, left, this.h, [], null).tips.length === 0)) {
         return { kind: 'takeout' };
       }
       let changed = 0;
@@ -286,11 +329,23 @@ export class Detector {
       if (backToEmpty > changed * 0.7) return { kind: 'removed' };
     }
 
-    const { tips, rest } = findDarts(mask, blobs, this.h);
+    const before = this.known.length > 0 ? this.changes(last.rgb, empty) : null;
+    const { tips, rest, nudged } = findDarts(mask, blobs, this.h, this.known, before);
     if (this.kind === 'electronic') tips.forEach((tip, i) => (tips[i] = followSoftTip(tip, this.h, view.rgb, last.rgb)));
+    if (tips.length === 0 && nudged && sum(rest) * MM * MM <= MAX_CLUTTER_MM2) return { kind: 'nudged' };
     if (tips.length === 0 && clutter <= MAX_CLUTTER_MM2) return { kind: 'unclear' };
     if (tips.length === 0 || tips.length > MAX_DARTS || sum(rest) * MM * MM > MAX_CLUTTER_MM2) return { kind: 'blocked' };
     return { kind: 'darts', tips };
+  }
+
+  private changes(rgb: Uint8Array, ref: View): Uint8Array {
+    return difference(rgb, ref, SHADOW_RATIO[this.kind]);
+  }
+
+  /** The board from the front, as it looks now. */
+  private view(frame: Frame): View {
+    const rgb = warp(frame, this.mapFor(frame));
+    return makeView(this.kind === 'electronic' ? smooth(rgb) : rgb);
   }
 
   private setHomography(h: Homography): void {
@@ -405,6 +460,21 @@ function warp(frame: Frame, map: Float32Array): Uint8Array {
   return out;
 }
 
+/**
+ * Mean over 3×3 pixels. The fields of an electronic board are full of small dark holes, and
+ * next to those a dark barrel is nothing new. Without the holes it stands out clearly.
+ */
+function smooth(rgb: Uint8Array): Uint8Array {
+  const out = new Uint8Array(rgb);
+  for (const stride of [3, N * 3]) {
+    const src = new Uint8Array(out);
+    for (let i = stride; i < out.length - stride; i++) {
+      out[i] = ((src[i - stride] ?? 0) + (src[i] ?? 0) + (src[i + stride] ?? 0)) / 3 + 0.5;
+    }
+  }
+  return out;
+}
+
 function makeView(rgb: Uint8Array): View {
   const lo = new Uint8Array(rgb);
   const hi = new Uint8Array(rgb);
@@ -424,8 +494,14 @@ function spread(a: Uint8Array, stride: number, pick: (...v: number[]) => number)
 const STRONG = 2;
 const WEAK = 1;
 
+/**
+ * A shadow leaves at least this much of the light. On an electronic board the darts are as
+ * grey as shadows, so only the depth tells them apart.
+ */
+const SHADOW_RATIO: Record<BoardKind, number> = { steel: 0.25, electronic: 0.6 };
+
 /** Marks (STRONG or WEAK) where `rgb` shows something the reference doesn't, ignoring exposure changes and shadows. */
-function difference(rgb: Uint8Array, ref: View): Uint8Array {
+function difference(rgb: Uint8Array, ref: View, shadowRatio: number): Uint8Array {
   const gain = [0, 1, 2].map((c) => exposureGain(rgb, ref.rgb, c));
   const mask = new Uint8Array(N * N);
   for (let i = 0; i < N * N; i++) {
@@ -447,7 +523,7 @@ function difference(rgb: Uint8Array, ref: View): Uint8Array {
     }
     if (max < WEAK_LEVEL) continue;
     // A shadow dims all channels alike and never to near black.
-    let shadow = darker === 3 && minRatio > 0.25 && maxRatio - minRatio < 0.1;
+    let shadow = darker === 3 && minRatio > shadowRatio && maxRatio - minRatio < 0.1;
     if (!shadow && darker > 0) {
       // On a colour edge the ratio means little: accept anything a shadow could make of
       // the colours around it.
@@ -554,9 +630,15 @@ const toMm = (i: number) => ({ x: (i % N) * MM - HALF_MM, y: HALF_MM - Math.floo
  * Finds the darts in a mask. A dart rarely shows up in one piece: wires and fields of
  * its own colour cut it up. So look for the longest straight run across all pieces,
  * take the pieces on it as one dart, and repeat with what is left.
+ *
+ * `known` are the darts already in the board and `before` is what they covered: a dart that
+ * was knocked by a new one shows up in the mask too, but is not a new dart.
  */
-function findDarts(mask: Uint8Array, blobs: Blob[], h: Homography): { tips: Tip[]; rest: Blob[] } {
-  const tips: Tip[] = [];
+function findDarts(
+  mask: Uint8Array, blobs: Blob[], h: Homography, known: readonly Shape[], before: Uint8Array | null,
+): { tips: Shape[]; rest: Blob[]; nudged: boolean } {
+  const tips: Shape[] = [];
+  let nudged = false;
   let rest = blobs;
   // Without the specks that findBlobs dropped.
   const free = new Uint8Array(mask.length);
@@ -567,12 +649,39 @@ function findDarts(mask: Uint8Array, blobs: Blob[], h: Homography): { tips: Tip[
     const on = rest.filter((b) => b.pixels.some((i) => isNear(toMm(i), line)));
     const tip = readDart(mask, on.flatMap((b) => b.pixels), line, h);
     if (!tip) break;
+    if (before && known.some((dart) => isNudge(tip, dart, on, before))) {
+      nudged = true;
+      rest = rest.filter((b) => !on.includes(b));
+      for (const b of on) for (const i of b.pixels) free[i] = 0;
+      continue;
+    }
     if (tips.length > 0 && (sum(on) * MM * MM < MIN_EXTRA_DART_MM2 || tip.confidence < MIN_EXTRA_CONFIDENCE)) break;
     tips.push(tip);
     rest = rest.filter((b) => !on.includes(b));
     for (const b of on) for (const i of b.pixels) free[i] = 0;
   }
-  return { tips, rest };
+  return { tips, rest, nudged };
+}
+
+/** Is what looks like a dart only `dart`, which was there before and has moved a little? */
+function isNudge(found: Shape, dart: Shape, blobs: readonly Blob[], before: Uint8Array): boolean {
+  let covered = 0;
+  let total = 0;
+  for (const b of blobs) {
+    for (const i of b.pixels) {
+      total++;
+      if (before[i] === STRONG) covered++;
+    }
+  }
+  if (covered < total * NUDGE_OVERLAP) return false;
+  // Both ends lie on the old dart. It turns about its tip, so the flight moves most.
+  const axis = { x: dart.xMm, y: dart.yMm, dx: dart.axisX, dy: dart.axisY };
+  return [0, found.lengthMm].every((t) => {
+    const p = { x: found.xMm + found.axisX * t, y: found.yMm + found.axisY * t };
+    const at = along(p, axis);
+    const width = NUDGE_MM + (NUDGE_FLIGHT_MM - NUDGE_MM) * Math.min(1, Math.max(0, at / dart.lengthMm));
+    return at > -NUDGE_MM && at < dart.lengthMm + NUDGE_FLIGHT_MM && Math.abs(across(p, axis)) < width;
+  });
 }
 
 /** A straight run of changed pixels, from `from` to `to` mm along the axis. */
@@ -640,7 +749,7 @@ function walk(mask: Uint8Array, axis: Axis, start: number, sign: 1 | -1): { end:
 }
 
 /** The tip of the dart on `run`, or null if its pixels can't be a dart. */
-function readDart(mask: Uint8Array, pixels: readonly number[], run: Run, h: Homography): Tip | null {
+function readDart(mask: Uint8Array, pixels: readonly number[], run: Run, h: Homography): Shape | null {
   if (pixels.length * MM * MM > MAX_DART_MM2) return null;
   const points = pixels.map(toMm);
   const offsets = points.map((p) => Math.abs(across(p, run))).sort((a, b) => a - b);
@@ -677,7 +786,11 @@ function readDart(mask: Uint8Array, pixels: readonly number[], run: Run, h: Homo
   const tip = lastPixels(mask, axis, along(centre, axis));
   if (!tip) return null;
   const agreement = depthCue * widthCue > 0 ? 1 : 0.6;
-  return { xMm: tip.x, yMm: tip.y, axisX: axis.dx, axisY: axis.dy, confidence: agreement * Math.min(1, length / 80) };
+  return {
+    xMm: tip.x, yMm: tip.y, axisX: axis.dx, axisY: axis.dy,
+    confidence: agreement * Math.min(1, length / 80),
+    lengthMm: along(centre, axis) + length / 2 - along(tip, axis),
+  };
 }
 
 /** Where the changed pixels along the axis end, going from `start` towards the tip (falling t). */
@@ -726,12 +839,14 @@ const SOFT_TIP_MM = 14;
 const SOFT_TIP_LEVEL = 11;
 /** The line goes on this far beyond the point: blur, and the shadow at its foot. */
 const SOFT_TIP_FOOT_MM = 2.5;
+/** How much of a tip that is seen for the most part may still be too faint for the mask. */
+const MAX_UNSEEN_MM = 6;
 
 /**
  * Soft tips are black plastic, and on a dark field the difference is too faint for the mask,
  * so the dart seems to end where its barrel does. Follow the narrow dark line from there.
  */
-function followSoftTip(tip: Tip, h: Homography, rgb: Uint8Array, ref: Uint8Array): Tip {
+function followSoftTip(tip: Shape, h: Homography, rgb: Uint8Array, ref: Uint8Array): Shape {
   const gain = exposureGain(rgb, ref, 1);
   /** How much darker it got around a point at t mm beyond the tip, beside the axis by `side` mm. */
   const darker = (t: number, side: number) => {
@@ -749,8 +864,8 @@ function followSoftTip(tip: Tip, h: Homography, rgb: Uint8Array, ref: Uint8Array
     }
     return total / 27;
   };
-  // Seen against a light field, the tip itself is where the mask ended.
-  if (darker(-2.5, 0) > SOFT_TIP_LEVEL) return tip;
+  // Seen against a light field, the tip itself is where the mask ended, or nearly so.
+  const seen = darker(-2.5, 0) > SOFT_TIP_LEVEL;
   let side = 0;
   let end = 0;
   let endSide = 0;
@@ -776,11 +891,14 @@ function followSoftTip(tip: Tip, h: Homography, rgb: Uint8Array, ref: Uint8Array
   // Black on black can't be followed, or something else was. The barrel's end is known, though,
   // and how far a camera at this angle sees it from the point.
   const usual = SOFT_TIP_MM * Math.tan((Math.min(60, viewAngleDeg(h)) * Math.PI) / 180);
-  if (Math.abs(end - usual) > usual * 0.5) [end, endSide] = [usual, 0];
+  if (seen) {
+    if (end > MAX_UNSEEN_MM) [end, endSide] = [0, 0];
+  } else if (Math.abs(end - usual) > usual * 0.5) [end, endSide] = [usual, 0];
   return {
     ...tip,
     xMm: tip.xMm - tip.axisX * end - tip.axisY * endSide,
     yMm: tip.yMm - tip.axisY * end + tip.axisX * endSide,
+    lengthMm: tip.lengthMm + end,
   };
 }
 

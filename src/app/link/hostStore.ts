@@ -52,7 +52,7 @@ export function listen(onEvent: (e: FusionEvent) => void): () => void {
 const canSee = (state: CameraState) => state === 'ready' || state === 'moving';
 
 function setState(id: string, alive: boolean, state: CameraState): void {
-  if (alive && state !== 'off' && state !== 'align') fusion.setCamera(id, canSee(state));
+  if (alive && state !== 'off' && state !== 'align') fusion.setCamera(id, canSee(state), state === 'moving');
   else fusion.removeCamera(id);
 }
 

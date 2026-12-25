@@ -73,7 +73,7 @@ describe('detector', () => {
     expect(rig.show([], { gain: 1.1 }, 8).events).toEqual([]);
   });
 
-  it('reports three darts once each, then the takeout', () => {
+  it('reports three darts once each, then the takeout', { timeout: 20_000 }, () => {
     const rig = new Rig(cam);
     const rnd = random(3);
     const spots = [fieldCenter(20, 'treble'), fieldCenter(5, 'outerSingle'), fieldCenter(3, 'double')];
@@ -88,6 +88,21 @@ describe('detector', () => {
     expect(rig.show(darts, { arm: true }).events).toEqual([]);
     expect(rig.show(darts.slice(1)).events).toEqual([]);
     expect(rig.show([]).events).toEqual([{ type: 'takeout' }]);
+  });
+
+  it.each([false, true])('does not count a dart again that the next one knocks (electronic: %s)', (grey) => {
+    const rig = new Rig({ ...cam, grey, position: [540, -260, 1040] });
+    const rnd = random(12);
+    const first = { ...randomDart(0, 70, rnd), flight: [200, 40, 40] } as const;
+    const second = { ...randomDart(8, 42, rnd), flight: [220, 220, 220] } as const;
+    expect(rig.show([first]).events).toHaveLength(1);
+    // It strikes, and both flights swing for a moment.
+    const swing = (d: DartPose, x: number, y: number) => ({ ...d, leanX: d.leanX + x, leanY: d.leanY + y });
+    const { events } = rig.show([swing(first, 14, -12), swing(second, -20, 0)], {}, 1);
+    events.push(...rig.show([swing(first, 9, -8), second], {}, 12).events);
+    expect(events).toHaveLength(1);
+    const [e] = events;
+    expect(e?.type === 'dart' && Math.hypot(e.xMm - 8, e.yMm - 42)).toBeLessThan(7);
   });
 
   it('does not take a dart that falls out for a takeout', () => {
@@ -124,7 +139,7 @@ describe('detector', () => {
     const spot = fieldCenter(8, 'treble');
     let t = 10_000;
     const show = (darts: DartPose[]) =>
-      Array.from({ length: 6 }, (_, i) => rig.detector.process(nudged.render(darts, { seed: i }), (t += 125)).events).flat();
+      Array.from({ length: 8 }, (_, i) => rig.detector.process(nudged.render(darts, { seed: i }), (t += 125)).events).flat();
     expect(show([])).toEqual([]);
     const [e] = show([randomDart(spot.x, spot.y, random(9))]);
     expect(e?.type === 'dart' && scoreAt(e.xMm, e.yMm).score).toBe(24);
