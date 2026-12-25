@@ -8,7 +8,8 @@ import type { CameraState } from '../../protocol/messages.ts';
 import type { DetectorEvent, DetectorStatus } from '../../vision/detector.ts';
 import { project, type Homography } from '../../vision/homography.ts';
 import type { FromWorker, ToWorker } from '../../vision/worker.ts';
-import { MAX_RECORDING_MS, Recorder, saveFiles } from './recorder.ts';
+import { MAX_RECORDING_MS, Recorder, type Recording } from './recorder.ts';
+import { RecordingFiles } from './RecordingFiles.tsx';
 import { AlignOverlay } from './AlignOverlay.tsx';
 import { BoardOutline } from './BoardOutline.tsx';
 import { WHOLE_PICTURE, type View } from './view.ts';
@@ -51,7 +52,7 @@ export function CameraPanel({ waiting, autoStart = false, tools = true, small = 
   /** What the detector saw last, and where the board is now. */
   const [reading, setReading] = useState<Pick<FromWorker, 'motion' | 'changedMm2' | 'homography'> | null>(null);
   const recorderRef = useRef<Recorder | null>(null);
-  const [recording, setRecording] = useState<'off' | 'on' | File[]>('off');
+  const [recording, setRecording] = useState<'off' | 'on' | Recording>('off');
   const workerRef = useRef<Worker | null>(null);
   const onEventRef = useRef(onEvent);
   useEffect(() => {
@@ -230,6 +231,11 @@ export function CameraPanel({ waiting, autoStart = false, tools = true, small = 
   } as CSSProperties;
   const message = status === 'blocked' ? 'blocked' : waiting ? 'takeout' : status;
 
+  // Also after the camera was turned off, so that the recording isn't lost.
+  const recordingFiles = typeof recording === 'object' && (
+    <RecordingFiles recording={recording} onDone={() => { setRecording('off'); }} />
+  );
+
   return (
     <section className={clsx('camera', `is-${phase.name}`, small && 'is-small')}>
       {(phase.name === 'off' || phase.name === 'opening') && (
@@ -242,6 +248,7 @@ export function CameraPanel({ waiting, autoStart = false, tools = true, small = 
               {t(`camera.error.${phase.error}`)}
             </p>
           )}
+          {recordingFiles && <div className="camera-buttons">{recordingFiles}</div>}
         </>
       )}
 
@@ -314,11 +321,7 @@ export function CameraPanel({ waiting, autoStart = false, tools = true, small = 
             {recording === 'on' && (
               <button type="button" className="is-recording" onClick={() => void stopRecording()}>{t('camera.stopRecording')}</button>
             )}
-            {Array.isArray(recording) && (
-              <button type="button" className="primary" onClick={() => void saveFiles(recording).then(() => { setRecording('off'); })}>
-                {t('camera.saveRecording')}
-              </button>
-            )}
+            {recordingFiles}
           </div>
         </div>
       )}
