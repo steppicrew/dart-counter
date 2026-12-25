@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DetectorEvent, Tip } from '../vision/detector.ts';
 import { combine } from './combine.ts';
-import { Fusion, THROW_WINDOW_MS } from './fusion.ts';
+import { BUSY_WINDOW_MS, Fusion, LATE_MS, THROW_WINDOW_MS } from './fusion.ts';
 
 /** What a camera at `deg` reports of a dart at (x, y), its tip off by `along` mm on the dart's line. */
 function tip(x: number, y: number, deg: number, along = 0): Tip {
@@ -26,6 +26,17 @@ describe('combine', () => {
 
   it('flags two cameras that contradict each other', () => {
     expect(combine([tip(0, 130, 0), tip(60, 60, 90)]).unsure).toBe(true);
+  });
+
+  it('believes the clearer one of two that contradict each other, and never averages', () => {
+    const clear = tip(0, 130, 0);
+    const vague = { ...tip(60, 60, 90), confidence: 0.4 };
+    for (const tips of [[clear, vague], [vague, clear]]) expect(combine(tips)).toEqual({ xMm: 0, yMm: 130, unsure: true });
+  });
+
+  it('finds the point in the board when one of two took the wrong end of the dart', () => {
+    const p = combine([tip(10, 70, 40), tip(10, 70, 140, 110)]);
+    expect(Math.hypot(p.xMm - 10, p.yMm - 70)).toBeLessThan(0.1);
   });
 
   it.each([3, 4])('outvotes one mistaken camera of %i', (n) => {
@@ -71,6 +82,50 @@ describe('Fusion', () => {
     fusion.setCamera('cam1', false);
     fusion.removeCamera('cam2');
     expect(fusion.report('cam0', dart(tip(0, 130, 0)), 0)).toHaveLength(1);
+  });
+
+  it('counts one dart once when the second camera is late and places it elsewhere', () => {
+    const { fusion } = setup(2);
+    fusion.report('cam0', dart(tip(30, -110, 0)), 0);
+    expect(fusion.tick(THROW_WINDOW_MS)).toHaveLength(1);
+    expect(fusion.report('cam1', dart(tip(0, 130, 90)), LATE_MS - 500)).toEqual([]);
+    expect(fusion.tick(20_000)).toEqual([]);
+    // The next dart counts again.
+    fusion.report('cam1', dart(tip(5, 125, 90)), 21_000);
+    expect(fusion.report('cam0', dart(tip(5, 125, 0)), 21_100)).toHaveLength(1);
+  });
+
+  it('waits longer for a camera that still sees something move', () => {
+    const { fusion } = setup(2);
+    fusion.setCamera('cam1', true, true);
+    fusion.report('cam0', dart(tip(0, 130, 0)), 0);
+    expect(fusion.tick(BUSY_WINDOW_MS - 1)).toEqual([]);
+    expect(fusion.tick(BUSY_WINDOW_MS)).toHaveLength(1);
+  });
+
+  it('counts the darts that only one of two cameras sees, whichever it is', () => {
+    const { fusion } = setup(2);
+    const events = ['cam0', 'cam1', 'cam0'].flatMap((id, k) => [
+      ...fusion.report(id, dart(tip(k * 40, 100, 0)), k * 6000),
+      ...fusion.tick(k * 6000 + THROW_WINDOW_MS),
+    ]);
+    expect(events.map((e) => e.type === 'dart' && Math.round(e.xMm))).toEqual([0, 40, 80]);
+  });
+
+  it('drops a second dart in the same picture that the other camera does not see', () => {
+    const { fusion } = setup(2);
+    fusion.report('cam0', dart(tip(5, 40, 0)), 0);
+    fusion.report('cam0', dart(tip(61, 154, 0)), 1);
+    expect(fusion.report('cam1', dart(tip(5, 40, 90)), 200)).toHaveLength(1);
+    expect(fusion.tick(9000)).toEqual([]);
+    // The same when the one that is wrong is second.
+    fusion.report('cam1', dart(tip(5, 80, 90)), 20_000);
+    expect(fusion.report('cam0', dart(tip(5, 80, 0)), 20_700)).toHaveLength(1);
+    fusion.report('cam0', dart(tip(61, 154, 0)), 20_701);
+    expect(fusion.tick(29_000)).toEqual([]);
+    // Alone, there is nobody to contradict it.
+    const alone = setup(1).fusion;
+    expect([...alone.report('cam0', dart(tip(5, 40, 0)), 0), ...alone.report('cam0', dart(tip(61, 154, 0)), 1)]).toHaveLength(2);
   });
 
   it('keeps two darts next to each other apart', () => {
