@@ -5,6 +5,7 @@
 // for points on known edges, look across the edge for the expected colour change
 // and solve for the homography that fits all of them.
 
+import type { BoardKind } from '../board/electronic.ts';
 import { polarToBoard, RADII, SEGMENT_ANGLE_DEG } from '../board/geometry.ts';
 import { project, solve, type Homography, type Point } from './homography.ts';
 
@@ -24,8 +25,12 @@ const RED: Rgb = [190, 40, 45];
 const GREEN: Rgb = [25, 120, 70];
 
 /** Clockwise angles of the wires the user marks: 20/1, 6/10, 3/19, 11/14. */
-export const HANDLE_ANGLES_DEG = [9, 99, 189, 279] as const;
-export const HANDLE_POINTS: readonly Point[] = HANDLE_ANGLES_DEG.map((deg) => polarToBoard(RADII.doubleOuter, deg));
+const HANDLE_ANGLES_DEG = [9, 99, 189, 279] as const;
+/** Those four on the outer double wire, then the bull. */
+export const HANDLE_POINTS: readonly Point[] = [
+  ...HANDLE_ANGLES_DEG.map((deg) => polarToBoard(RADII.doubleOuter, deg)),
+  { x: 0, y: 0 },
+];
 
 interface EdgePoint {
   x: number;
@@ -38,9 +43,9 @@ interface EdgePoint {
 
 const minus = (a: Rgb, b: Rgb): Rgb => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 
-const EDGES: readonly EdgePoint[] = buildEdges();
+const EDGES: Record<BoardKind, readonly EdgePoint[]> = { steel: steelEdges(), electronic: electronicEdges() };
 
-function buildEdges(): EdgePoint[] {
+function steelEdges(): EdgePoint[] {
   const edges: EdgePoint[] = [];
   for (let i = 0; i < 20; i++) {
     const single = i % 2 === 0 ? BLACK : CREAM;
@@ -69,6 +74,34 @@ function buildEdges(): EdgePoint[] {
   return edges;
 }
 
+/**
+ * Electronic boards come in many colours, often without red and green. What they share is
+ * light and dark fields in turn, and rings that look dark because of the thick plastic
+ * between the fields. The ring edges are measured on a G-40C, scaled so that the middle
+ * of the rings is where the steel board has it.
+ */
+function electronicEdges(): EdgePoint[] {
+  const edges: EdgePoint[] = [];
+  const [darker, lighter] = [minus(BLACK, CREAM), minus(CREAM, BLACK)];
+  for (let i = 0; i < 20; i++) {
+    const mid = i * SEGMENT_ANGLE_DEG;
+    if (i % 2 === 1) {
+      for (const offset of [-5, -2.5, 0, 2.5, 5]) {
+        const dir = polarToBoard(1, mid + offset);
+        for (const [r, change] of [[93.3, darker], [112.7, lighter], [156.3, darker]] as const) {
+          edges.push({ x: dir.x * r, y: dir.y * r, nx: dir.x, ny: dir.y, change });
+        }
+      }
+    }
+    const wire = mid + SEGMENT_ANGLE_DEG / 2;
+    const n = polarToBoard(1, wire + 90);
+    for (const r of [45, 55, 65, 75, 85, 120, 130, 140, 150]) {
+      edges.push({ ...polarToBoard(r, wire), nx: n.x, ny: n.y, change: i % 2 === 0 ? lighter : darker });
+    }
+  }
+  return edges;
+}
+
 export interface Refined {
   h: Homography;
   /** Share of the board's edges found where they should be, 0–1. */
@@ -80,26 +113,20 @@ export const MIN_QUALITY = 0.55;
 
 const STEP_MM = 0.5;
 
-/** Pulls `h` onto the board in `frame`. Returns null when the board isn't recognisable there. */
-export function refineHomography(frame: Frame, h: Homography, searchMm: readonly number[] = [10, 7, 5, 3, 3]): Refined | null {
-  let current = h;
-  let quality = 0;
-  for (const range of searchMm) {
-    const step = refineOnce(frame, current, range);
-    if (!step) return null;
-    current = step.h;
-    quality = step.quality;
-  }
-  return quality >= MIN_QUALITY ? { h: current, quality } : null;
+/** Pulls `h` onto the board of this kind in `frame`. Returns null when the board isn't recognisable there. */
+export function refineHomography(frame: Frame, h: Homography, kind: BoardKind, searchMm: readonly number[] = [10, 7, 5, 3, 3]): Refined | null {
+  let result: Refined | null = { h, quality: 0 };
+  for (const range of searchMm) result = result && refineOnce(frame, EDGES[kind], result.h, range);
+  return result && result.quality >= MIN_QUALITY ? result : null;
 }
 
-function refineOnce(frame: Frame, h: Homography, range: number): Refined | null {
+function refineOnce(frame: Frame, edges: readonly EdgePoint[], h: Homography, range: number): Refined | null {
   const found: { edge: EdgePoint; offset: number }[] = [];
-  for (const edge of EDGES) {
+  for (const edge of edges) {
     const offset = findEdge(frame, h, edge, range);
     if (offset !== null) found.push({ edge, offset });
   }
-  if (found.length < EDGES.length * 0.3) return null;
+  if (found.length < edges.length * 0.3) return null;
 
   // Gauss-Newton on the eight free parameters, with board and pixels scaled to ~1.
   const bs = 170;
@@ -143,7 +170,7 @@ function refineOnce(frame: Frame, h: Homography, range: number): Refined | null 
   const [q0 = 0, q1 = 0, q2 = 0, q3 = 0, q4 = 0, q5 = 0, q6 = 0, q7 = 0] = q;
   return {
     h: [(q0 * ps) / bs, (q1 * ps) / bs, q2 * ps, (q3 * ps) / bs, (q4 * ps) / bs, q5 * ps, q6 / bs, q7 / bs, 1],
-    quality: good / EDGES.length,
+    quality: good / edges.length,
   };
 }
 

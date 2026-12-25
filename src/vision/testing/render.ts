@@ -15,6 +15,8 @@ export interface CameraSetup {
   focal: number;
   /** Camera position in mm, board coordinates; z points out of the board. */
   position: Vec;
+  /** An electronic board in greys instead of a bristle board. */
+  grey?: boolean;
 }
 
 export interface DartPose {
@@ -114,7 +116,7 @@ export class Scene {
         for (const dy of sub) {
           for (const dx of sub) {
             const p = project(inv, x + dx - 0.5, y + dy - 0.5);
-            const c = boardColour(p.x, p.y);
+            const c = (this.cam.grey ? greyColour : boardColour)(p.x, p.y);
             for (let k = 0; k < 3; k++) sum[k] = (sum[k] ?? 0) + (c[k] ?? 0) / 4;
           }
         }
@@ -229,6 +231,23 @@ function boardColour(x: number, y: number): Vec {
   const even = SEGMENTS.indexOf(hit.segment as (typeof SEGMENTS)[number]) % 2 === 0;
   if (hit.multiplier === 1) return even ? [38, 36, 35] : [205, 185, 145];
   return even ? [170, 35, 45] : [30, 105, 65];
+}
+
+/** Like a G-40C: light fields, dark ones in two shades, dark rings, thick black plastic. */
+function greyColour(x: number, y: number): Vec {
+  const r = Math.hypot(x, y);
+  if (r > RADII.board) return [185, 170, 150];
+  const deg = ((Math.atan2(x, y) * 180) / Math.PI + 369) % 18;
+  if (r < 10) return [35, 33, 32];
+  if (r < 15) return [120, 116, 112];
+  const wireMm = Math.min(deg, 18 - deg) * (Math.PI / 180) * r;
+  const field = (r > 19 && r < 93.3) || (r > 112.7 && r < 156.3);
+  if (!field || wireMm < 1.2) return r > 180 && r < 200 && deg > 5 && deg < 13 ? [190, 190, 190] : [32, 30, 28];
+  // Small holes for the tips.
+  if (Math.hypot(((x % 4) + 4) % 4 - 2, ((y % 4) + 4) % 4 - 2) < 0.8) return [90, 82, 75];
+  const i = SEGMENTS.indexOf(scoreAt(x, y).segment as (typeof SEGMENTS)[number]);
+  if (i % 2 === 1) return [168, 152, 134];
+  return i % 4 === 0 ? [45, 42, 40] : [94, 88, 82];
 }
 
 /** A plausible dart at (x, y): flight end a bit high, random colours and roll. */
