@@ -8,7 +8,8 @@
 
 import { toStandard, type BoardKind } from '../board/electronic.ts';
 import { refineHomography, type Frame } from './calibration.ts';
-import { project, viewAngleDeg, type Homography } from './homography.ts';
+import { findBoard } from './findBoard.ts';
+import { invert, project, viewAngleDeg, type Homography } from './homography.ts';
 import { compose, pyramid, register, shiftMm, type Pyramid } from './register.ts';
 
 export type DetectorStatus =
@@ -17,15 +18,20 @@ export type DetectorStatus =
   /** Waiting for a dart. */
   | 'ready'
   /** Standing still, but the view doesn't look like the board with darts in it. */
-  | 'blocked';
+  | 'blocked'
+  /** The board is nowhere to be found, or a good part of it is outside the picture. */
+  | 'noBoard';
 
 export type DetectorEvent =
   | ({ type: 'dart' } & Tip)
   /** All darts have been pulled out. */
   | { type: 'takeout' };
 
-/** `confirming`: something new, but not seen twice yet. */
-export type Seen = Reading['kind'] | 'first view' | 'confirming';
+/**
+ * `confirming`: something new, but not seen twice yet. `realigned`: phone or board had moved,
+ * and the board was found again.
+ */
+export type Seen = Reading['kind'] | 'first view' | 'confirming' | 'realigned';
 
 export interface DetectorResult {
   status: DetectorStatus;
@@ -72,8 +78,22 @@ const MOTION_LEVEL = 18;
 const HAND_SHARE = 0.04;
 /** Views this close together need no correction. */
 const STILL_SHIFT_MM = 0.15;
+/** A tip found this close after the phone moved belongs to the same dart. */
+const SAME_TIP_MM = 15;
+/** More change than this, and the hand is still there. */
+const MAX_STALE_MM2 = 5000;
+/** A dart is gone if less than this of its place still differs from the empty board. */
+const GONE_SHARE = 0.15;
 /** A changed view that stays the same this long is the new normal: a lamp was switched, not a hand. */
 const ACCEPT_BLOCKED_MS = 5000;
+/** If the view stays blocked this long without any movement, the phone was probably moved: search the board. */
+const SEARCH_AFTER_MS = 1500;
+/** Searching takes a phone a second or two, so not all the time. */
+const SEARCH_AGAIN_MS = 4000;
+/** A board found less far away than this has not moved; something else is in the way. */
+const MOVED_MM = 3;
+/** The board counts as out of the picture if more of its edge than this is. */
+const MAX_CUT_OFF = 0.25;
 const DIFF_LEVEL = 24;
 /** Enough to follow a dart that is already found down to its thin tip. */
 const WEAK_LEVEL = 13;
@@ -112,6 +132,8 @@ interface View {
   lo: Uint8Array;
   hi: Uint8Array;
   layers: Pyramid;
+  /** The alignment it was made with. */
+  h: Homography;
 }
 
 export interface Tip {
@@ -129,6 +151,11 @@ export interface Tip {
 /** A dart as it lies in the top view, from its tip to the far end of its flight. */
 interface Shape extends Tip {
   lengthMm: number;
+}
+
+/** A dart that was reported, and how much of the view it changed. */
+interface Known extends Shape {
+  area: number;
 }
 
 type Reading =
@@ -158,9 +185,10 @@ export class Detector {
   /** The board as last seen at rest, and as it was before the first dart. */
   private last: View | null = null;
   private empty: View | null = null;
-  private inBoard = 0;
   /** The darts reported since the board was empty. */
-  private known: Shape[] = [];
+  private known: Known[] = [];
+  private lastSearch = -Infinity;
+  private lost = false;
   /** Most movement seen since the last still view. */
   private peakMotion = 0;
   private status: DetectorStatus = 'moving';
@@ -174,14 +202,19 @@ export class Detector {
   reset(): void {
     this.last = null;
     this.empty = null;
-    this.inBoard = 0;
     this.known = [];
+    this.lost = false;
     this.stillSince = null;
     this.restlessSince = null;
     this.blockedSince = null;
     this.judged = false;
     this.pending = null;
     this.status = 'moving';
+  }
+
+  /** Somebody else knows that the darts are out: start afresh if this camera hasn't noticed. */
+  cleared(): void {
+    if (this.known.length > 0) this.reset();
   }
 
   process(frame: Frame, tMs: number): DetectorResult {
@@ -192,7 +225,7 @@ export class Detector {
     const moving = this.coarse === null || motion > MOTION_SHARE;
     this.peakMotion = Math.max(this.peakMotion, motion);
     this.coarse = coarse;
-    const answer = (events: DetectorEvent[] = []) => ({ status: this.status, events, motion, changedMm2: this.changedMm2, seen: this.seen, homography: this.h });
+    const answer = (events: DetectorEvent[] = []) => ({ status: this.lost ? 'noBoard' as const : this.status, events, motion, changedMm2: this.changedMm2, seen: this.seen, homography: this.h });
 
     if (motion > HAND_SHARE) {
       this.restlessSince = null;
@@ -233,7 +266,8 @@ export class Detector {
       this.setHomography(compose(this.h, moved));
       view = this.view(frame);
     }
-    let reading = this.read(view, this.last, this.empty);
+    const hasMoved = () => this.last !== null && shiftOnBoard(this.last.h, this.h) >= MOVED_MM;
+    let reading = this.read(view, this.last, this.empty, hasMoved());
     if (reading.kind === 'blocked' && tMs - this.lastRealign > 1000) {
       // Perhaps a bigger nudge: find the board by its colours and look once more.
       this.lastRealign = tMs;
@@ -242,16 +276,44 @@ export class Detector {
         const before = this.h;
         this.setHomography(refined.h);
         const again = this.view(frame);
-        reading = this.read(again, this.last, this.empty);
+        reading = this.read(again, this.last, this.empty, hasMoved());
         if (reading.kind === 'blocked') this.setHomography(before);
         else view = again;
       }
+    }
+    let realigned = false;
+    if (reading.kind !== 'blocked') this.lost = false;
+    else if (this.isWorthSearching(tMs)) {
+      const again = this.search(frame, tMs, this.last.h);
+      if (again) {
+        realigned = true;
+        view = again;
+        reading = this.read(view, this.last, this.empty, true);
+      }
+    }
+    if (reading.kind === 'darts' && hasMoved()) {
+      // The darts that were there before cover other parts of the board now, and look new.
+      const tips = reading.tips.filter((tip) => !this.known.some((dart) => isOn(tip, dart)));
+      if (tips.length > 0) reading = { kind: 'darts', tips };
+      else realigned = true;
     }
     // The next frame is compared with this one, so both need the same mapping.
     this.coarse = sampleCoarse(frame, this.mapFor(frame));
 
     const events: DetectorEvent[] = [];
     this.seen = reading.kind;
+    if (realigned && reading.kind !== 'takeout') {
+      // Seen from elsewhere, darts and wires look different. What is in the board now was there before.
+      this.seen = 'realigned';
+      this.pending = null;
+      this.findKnown(view, this.empty);
+      this.last = view;
+      if (this.known.length === 0) this.empty = view;
+      this.peakMotion = 0;
+      this.blockedSince = null;
+      this.status = 'ready';
+      return events;
+    }
     if (reading.kind === 'darts' || reading.kind === 'nudged' || reading.kind === 'takeout' || reading.kind === 'removed') {
       const { pending } = this;
       const since = pending && this.changes(view.rgb, pending.view);
@@ -273,7 +335,8 @@ export class Detector {
         this.blockedSince ??= tMs;
         if (tMs - this.blockedSince > ACCEPT_BLOCKED_MS && moved) {
           this.last = view;
-          if (this.inBoard === 0) this.empty = view;
+          if (this.known.length === 0) this.empty = view;
+          this.lost = false;
           break;
         }
         this.status = 'blocked';
@@ -281,7 +344,6 @@ export class Detector {
       case 'takeout':
         // Without a hand in the picture the dart fell out by itself, and the turn goes on.
         if (this.peakMotion >= HAND_SHARE) events.push({ type: 'takeout' });
-        this.inBoard = 0;
         this.known = [];
         this.empty = view;
         break;
@@ -293,9 +355,9 @@ export class Detector {
         return events;
       case 'darts':
         for (const tip of reading.tips) {
-          if (this.inBoard >= MAX_DARTS) break;
-          this.inBoard++;
-          this.known.push(tip);
+          // However many there are: the host knows when a turn is over. A camera that counted
+          // to three once and missed a takeout would never report anything again.
+          this.known.push({ ...tip, area: this.areaOf(tip, view, this.empty) });
           const at = toStandard(this.kind, tip.xMm, tip.yMm);
           const { axisX, axisY, confidence } = tip;
           events.push({ type: 'dart', xMm: at.x, yMm: at.y, axisX, axisY, confidence });
@@ -311,7 +373,7 @@ export class Detector {
         return events;
       case 'same':
         // Follow slow changes of the light.
-        if (this.inBoard === 0) this.empty = view;
+        if (this.known.length === 0) this.empty = view;
         break;
     }
     this.last = view;
@@ -321,14 +383,46 @@ export class Detector {
     return events;
   }
 
-  private read(view: View, last: View, empty: View): Reading {
+  /** Blocked for a while with nothing moving is not a hand. */
+  private isWorthSearching(tMs: number): boolean {
+    const still = this.stillSince !== null && this.blockedSince !== null && tMs - this.blockedSince >= SEARCH_AFTER_MS;
+    return still && tMs - this.lastSearch >= SEARCH_AGAIN_MS;
+  }
+
+  /** Looks for the board in the whole picture. Returns the new view if it isn't where it was, `from`. */
+  private search(frame: Frame, tMs: number, from: Homography): View | null {
+    this.lastSearch = tMs;
+    const found = findBoard(frame);
+    this.lost = found?.kind !== this.kind || cutOff(found.h, frame) > MAX_CUT_OFF;
+    if (!found || this.lost || shiftOnBoard(from, found.h) < MOVED_MM) return null;
+    this.setHomography(found.h);
+    return this.view(frame);
+  }
+
+  /** How much of the place where a dart was seen differs from the empty board. */
+  private areaOf(dart: Shape, view: View, empty: View): number {
+    return areaAlong(this.changes(view.rgb, empty), dart);
+  }
+
+  /** From another place, the darts in the board cover other parts of it. */
+  private findKnown(view: View, empty: View): void {
+    const mask = this.changes(view.rgb, empty);
+    const { tips } = findDarts(mask, findBlobs(mask), this.h, [], null);
+    this.known = this.known.map((dart) => {
+      const now = tips.find((tip) => isSameTip(tip, dart));
+      // Without an area, nothing is concluded from the place where the dart was.
+      return now ? { ...now, area: areaAlong(mask, now) } : { ...dart, area: 0 };
+    });
+  }
+
+  private read(view: View, last: View, empty: View, moved = false): Reading {
     const mask = this.changes(view.rgb, last);
     const blobs = findBlobs(mask);
     const clutter = sum(blobs) * MM * MM;
     this.changedMm2 = clutter;
     if (clutter < MIN_DART_MM2) return { kind: clutter < QUIET_MM2 ? 'same' : 'unclear' };
 
-    if (this.inBoard > 0) {
+    if (this.known.length > 0) {
       const sinceEmpty = this.changes(view.rgb, empty);
       const left = findBlobs(sinceEmpty);
       const leftMm2 = sum(left) * MM * MM;
@@ -337,6 +431,9 @@ export class Detector {
       if (leftMm2 < MIN_DART_MM2 || (hand && leftMm2 <= MAX_CLUTTER_MM2 && findDarts(sinceEmpty, left, this.h, [], null).tips.length === 0)) {
         return { kind: 'takeout' };
       }
+      // The reference may be out of date, for example after a change of the light. But
+      // where the darts were, the board is back.
+      if (hand && !moved && leftMm2 <= MAX_STALE_MM2 && this.known.every((dart) => areaAlong(sinceEmpty, dart) < dart.area * GONE_SHARE)) return { kind: 'takeout' };
       let changed = 0;
       let backToEmpty = 0;
       for (const blob of blobs) {
@@ -377,7 +474,7 @@ export class Detector {
   /** The board from the front, as it looks now. */
   private view(frame: Frame): View {
     const rgb = warp(frame, this.mapFor(frame));
-    return makeView(this.kind === 'electronic' ? smooth(rgb) : rgb);
+    return makeView(this.kind === 'electronic' ? smooth(rgb) : rgb, this.h);
   }
 
   private setHomography(h: Homography): void {
@@ -403,6 +500,51 @@ export class Detector {
     this.coarse = null;
     return map;
   }
+}
+
+/** Share of the board's edge that lies outside the picture. */
+function cutOff(h: Homography, frame: Frame): number {
+  const POINTS = 36;
+  let out = 0;
+  for (let i = 0; i < POINTS; i++) {
+    const a = (i / POINTS) * 2 * Math.PI;
+    const p = project(h, 170 * Math.cos(a), 170 * Math.sin(a));
+    if (p.x < 0 || p.y < 0 || p.x >= frame.width || p.y >= frame.height) out++;
+  }
+  return out / POINTS;
+}
+
+const isSameTip = (a: Tip, b: Tip) => Math.hypot(a.xMm - b.xMm, a.yMm - b.yMm) < SAME_TIP_MM;
+
+/** Does what was found begin on a dart that was there before, or beside its flight? */
+function isOn(tip: Tip, dart: Shape): boolean {
+  const p = { x: tip.xMm, y: tip.yMm };
+  const axis = { x: dart.xMm, y: dart.yMm, dx: dart.axisX, dy: dart.axisY };
+  const at = along(p, axis);
+  return at > -SAME_TIP_MM && at < dart.lengthMm + NUDGE_FLIGHT_MM && Math.abs(across(p, axis)) < NUDGE_FLIGHT_MM;
+}
+
+/** How far, in mm, the outer wire moved at most between two alignments. */
+function shiftOnBoard(from: Homography, to: Homography): number {
+  const back = invert(from);
+  return Math.max(...[[0, 170], [170, 0], [0, -170], [-170, 0]].map(([x = 0, y = 0]) => {
+    const p = project(to, x, y);
+    const q = project(back, p.x, p.y);
+    return Math.hypot(q.x - x, q.y - y);
+  }));
+}
+
+/** Strongly changed pixels within a dart's width along its line. */
+function areaAlong(mask: Uint8Array, dart: Shape): number {
+  const axis = { x: dart.xMm, y: dart.yMm, dx: dart.axisX, dy: dart.axisY };
+  let area = 0;
+  for (let i = 0; i < mask.length; i++) {
+    if (mask[i] !== STRONG) continue;
+    const p = toMm(i);
+    const at = along(p, axis);
+    if (at >= 0 && at <= dart.lengthMm && Math.abs(across(p, axis)) < 5) area++;
+  }
+  return area;
 }
 
 const sum = (blobs: Blob[]) => blobs.reduce((s, b) => s + b.area, 0);
@@ -507,14 +649,14 @@ function smooth(rgb: Uint8Array): Uint8Array {
   return out;
 }
 
-function makeView(rgb: Uint8Array): View {
+function makeView(rgb: Uint8Array, h: Homography): View {
   const lo = new Uint8Array(rgb);
   const hi = new Uint8Array(rgb);
   spread(lo, 3, Math.min);
   spread(lo, N * 3, Math.min);
   spread(hi, 3, Math.max);
   spread(hi, N * 3, Math.max);
-  return { rgb, lo, hi, layers: pyramid(rgb, N, MM) };
+  return { rgb, lo, hi, layers: pyramid(rgb, N, MM), h };
 }
 
 /** In-place 1×3 min or max filter along one direction. */

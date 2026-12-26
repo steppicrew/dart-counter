@@ -2,10 +2,13 @@
 
 import type { DetectorEvent } from '../vision/detector.ts';
 
+/** What a camera reports: besides darts and takeouts, a throw that left no dart in the board. */
+export type CameraEvent = DetectorEvent | { type: 'miss' };
+
 export const PROTOCOL_VERSION = 1;
 
 /** What a camera phone is doing, for the host's display. */
-export const CAMERA_STATES = ['off', 'align', 'paused', 'moving', 'ready', 'blocked'] as const;
+export const CAMERA_STATES = ['off', 'align', 'paused', 'moving', 'ready', 'blocked', 'noBoard'] as const;
 export type CameraState = (typeof CAMERA_STATES)[number];
 
 export type ProtocolMessage =
@@ -13,11 +16,13 @@ export type ProtocolMessage =
   | { v: 1; type: 'ping' }
   /** Camera → host. */
   | { v: 1; type: 'state'; state: CameraState }
-  | { v: 1; type: 'event'; event: DetectorEvent }
+  | { v: 1; type: 'event'; event: CameraEvent }
   /** A line for the host's log. */
   | { v: 1; type: 'log'; what: string; data: string }
   /** Host → camera: the turn is over, the darts have to come out. */
-  | { v: 1; type: 'turn'; waiting: boolean };
+  | { v: 1; type: 'turn'; waiting: boolean }
+  /** Host → camera: the darts are out. A camera that didn't notice starts afresh. */
+  | { v: 1; type: 'cleared' };
 
 /** Longest `what` and `data` of a log line. */
 const MAX_WHAT = 40;
@@ -38,6 +43,8 @@ export function parseMessage(text: string): ProtocolMessage | null {
   switch (m['type']) {
     case 'ping':
       return { v: 1, type: 'ping' };
+    case 'cleared':
+      return { v: 1, type: 'cleared' };
     case 'state': {
       const state = CAMERA_STATES.find((s) => s === m['state']);
       return state ? { v: 1, type: 'state', state } : null;
@@ -58,9 +65,10 @@ export function parseMessage(text: string): ProtocolMessage | null {
   }
 }
 
-function parseEvent(e: unknown): DetectorEvent | null {
+function parseEvent(e: unknown): CameraEvent | null {
   if (!isObject(e)) return null;
   if (e['type'] === 'takeout') return { type: 'takeout' };
+  if (e['type'] === 'miss') return { type: 'miss' };
   const { xMm, yMm, axisX, axisY, confidence } = e;
   if (e['type'] !== 'dart' || !isNumber(xMm, 1000) || !isNumber(yMm, 1000)) return null;
   if (!isNumber(axisX, 1.01) || !isNumber(axisY, 1.01) || !isNumber(confidence, 1) || confidence < 0) return null;

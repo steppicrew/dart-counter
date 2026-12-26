@@ -1,10 +1,9 @@
 import { create } from 'zustand';
 import { Fusion, type FusionEvent } from '../../fusion/fusion.ts';
 import { note } from '../../storage/diary.ts';
-import type { CameraState, ProtocolMessage } from '../../protocol/messages.ts';
+import type { CameraEvent, CameraState, ProtocolMessage } from '../../protocol/messages.ts';
 import { Peer } from '../../transport/peer.ts';
 import type { Signal } from '../../transport/signal.ts';
-import type { DetectorEvent } from '../../vision/detector.ts';
 
 // The host's side of the camera phones. Lives outside React, so the connections survive
 // a change of screen: a rematch must not mean pairing all phones again.
@@ -23,9 +22,11 @@ export interface LinkedCamera {
 interface HostStore {
   cameras: LinkedCamera[];
   ownState: CameraState;
+  /** How often the darts were taken out, for the host's own camera. */
+  clears: number;
 }
 
-export const useHostStore = create<HostStore>()(() => ({ cameras: [], ownState: 'off' }));
+export const useHostStore = create<HostStore>()(() => ({ cameras: [], ownState: 'off', clears: 0 }));
 
 const fusion = new Fusion();
 const peers = new Map<string, Peer>();
@@ -34,9 +35,16 @@ let count = 0;
 let waiting = false;
 let listener: ((e: FusionEvent) => void) | null = null;
 
+/** So that a camera that missed the takeout doesn't wait for it for ever. */
+function tellCleared(): void {
+  useHostStore.setState((s) => ({ clears: s.clears + 1 }));
+  for (const peer of peers.values()) peer.send({ v: 1, type: 'cleared' });
+}
+
 const emit = (events: FusionEvent[]) => {
   for (const e of events) {
     note('host', 'counted', e);
+    if (e.type === 'takeout') tellCleared();
     listener?.(e);
   }
 };
@@ -67,7 +75,7 @@ export function setOwnState(state: CameraState): void {
   setState(OWN_CAMERA, true, state);
 }
 
-export function reportOwn(event: DetectorEvent): void {
+export function reportOwn(event: CameraEvent): void {
   note(OWN_CAMERA, 'report', event);
   emit(fusion.report(OWN_CAMERA, event, performance.now()));
 }
@@ -76,6 +84,7 @@ export function reportOwn(event: DetectorEvent): void {
 export function clearBoard(): void {
   note('host', 'board cleared by hand');
   fusion.clear();
+  tellCleared();
 }
 
 /** Tells the camera phones whether the darts have to come out. */

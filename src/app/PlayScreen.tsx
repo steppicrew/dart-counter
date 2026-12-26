@@ -1,10 +1,11 @@
 import { clsx } from 'clsx';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { completedTurns, missesOnTakeout, waitingForTakeout } from '../game/autoScore.ts';
+import { completedTurns, leftNothing, missesOnTakeout, waitingForTakeout } from '../game/autoScore.ts';
 import { scoreAt } from '../board/geometry.ts';
 import { correctableTurn, DARTS_PER_TURN, threeDartAverage, type X01State } from '../game/x01.ts';
 import type { FusionEvent } from '../fusion/fusion.ts';
+import { useShallow } from 'zustand/react/shallow';
 import { CameraPanel } from './camera/CameraPanel.tsx';
 import { CameraList } from './link/CameraList.tsx';
 import { clearBoard, listen, OWN_CAMERA, reportOwn, setOwnState, setWaiting, useHostStore } from './link/hostStore.ts';
@@ -60,11 +61,17 @@ export function PlayScreen({ game }: { game: X01State }) {
       for (let n = missesOnTakeout(now, clearedAt, DARTS_PER_TURN); n > 0; n--) throwDart(MISS);
       const after = useGameStore.getState().game;
       if (after) setClearedAt(completedTurns(after));
-    } else if (!waitingForTakeout(now, clearedAt)) {
+    } else if (waitingForTakeout(now, clearedAt)) note('host', 'ignored, the turn is over');
+    else if (event.type === 'miss') {
+      throwDart({ ...MISS, unsure: true });
+      const after = useGameStore.getState();
+      // All three missed: there will be no takeout to wait for.
+      if (after.game?.dartsInTurn === 0 && leftNothing(after.darts.slice(-DARTS_PER_TURN))) setClearedAt(completedTurns(after.game));
+    } else {
       const { xMm, yMm } = event;
       const { segment, multiplier } = scoreAt(xMm, yMm);
       throwDart({ segment, multiplier, xMm, yMm, unsure: event.unsure });
-    } else note('host', 'ignored, the turn is over');
+    }
   };
   const onCameraRef = useRef(onCamera);
   useEffect(() => {
@@ -76,6 +83,8 @@ export function PlayScreen({ game }: { game: X01State }) {
   useEffect(() => {
     setWaiting(waiting);
   }, [waiting]);
+  const clears = useHostStore((s) => s.clears);
+  const blind = useHostStore(useShallow((s) => s.cameras.filter((c) => c.alive && c.state === 'noBoard').map((c) => c.n)));
   const watched = useHostStore((s) => s.ownState !== 'off' || s.cameras.some((c) => c.alive));
 
   /** This phone's own camera is scoring: its picture and the buttons share the screen, without scrolling. */
@@ -140,11 +149,14 @@ export function PlayScreen({ game }: { game: X01State }) {
               ? t('play.checkoutRoute', { name: current?.name ?? '', route: checkout.map((d) => formatDart(d, t)).join(' ') })
               : game.dartsInTurn === 0 && game.winner === null && current
                 ? t('play.upNext', { name: current.name })
-                : ''}
+                : watched && !waiting && game.winner === null
+                  ? t('play.missHint')
+                  : ''}
         </p>
       </section>
 
-      <CameraPanel waiting={waiting} tools={more} small={showBoard} onEvent={reportOwn} onState={setOwnState} onLog={logOwn} />
+      {blind.map((n) => <p key={n} className="play-alert" role="alert">{t('play.cameraBlind', { n })}</p>)}
+      <CameraPanel waiting={waiting} clears={clears} tools={more} small={showBoard} onEvent={reportOwn} onState={setOwnState} onLog={logOwn} />
       {(!watching || more) && <CameraList />}
       {(watched || more) && (!watching || more) && <ShareLog />}
 
@@ -159,7 +171,7 @@ export function PlayScreen({ game }: { game: X01State }) {
             onClick={() => {
               for (let n = game.dartsInTurn; n < DARTS_PER_TURN; n++) throwDart(MISS);
               // With no dart in the board there will be no takeout to wait for.
-              if (game.dartsInTurn === 0) setClearedAt(completedTurns(game) + 1);
+              if (leftNothing(game.dartsInTurn === 0 ? [] : turnDarts)) setClearedAt(completedTurns(game) + 1);
             }}
           >
             {t('play.restMissed')}
