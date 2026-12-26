@@ -2,11 +2,12 @@ import { clsx } from 'clsx';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { BoardKind } from '../../board/electronic.ts';
-import { CameraFailure, FrameGrabber, keepAwake, openCamera, setZoom, type CameraError } from '../../camera/camera.ts';
+import { CameraFailure, FrameGrabber, keepAwake, openCamera, setZoom, watchSmall, type CameraError } from '../../camera/camera.ts';
 import { loadCalibration } from '../../storage/calibration.ts';
-import type { CameraState } from '../../protocol/messages.ts';
-import type { DetectorEvent, DetectorStatus } from '../../vision/detector.ts';
+import type { CameraEvent, CameraState } from '../../protocol/messages.ts';
+import type { DetectorStatus } from '../../vision/detector.ts';
 import { project, viewAngleDeg, type Homography } from '../../vision/homography.ts';
+import { MissWatch, SMALL_SIDE } from '../../vision/missWatch.ts';
 import type { FromWorker, ToWorker } from '../../vision/worker.ts';
 import { MAX_RECORDING_MS, Recorder, type Recording } from './recorder.ts';
 import { RecordingFiles } from './RecordingFiles.tsx';
@@ -28,17 +29,19 @@ type Phase =
 
 /**
  * The phone's own camera as a scorer: open it, align the board, then report every
- * dart and takeout through `onEvent`.
+ * dart, miss and takeout through `onEvent`.
  */
-export function CameraPanel({ waiting, autoStart = false, tools = true, small = false, onEvent, onState, onLog }: {
+export function CameraPanel({ waiting, clears, autoStart = false, tools = true, small = false, onEvent, onState, onLog }: {
   waiting: boolean;
+  /** Goes up when the host counted a takeout. */
+  clears: number;
   /** Show the buttons for the camera itself. */
   tools?: boolean;
   /** Only a thumbnail, while something else needs the room. */
   small?: boolean;
   /** Open the camera at once; only after the user allowed it. */
   autoStart?: boolean;
-  onEvent: (e: DetectorEvent) => void;
+  onEvent: (e: CameraEvent) => void;
   onState: (s: CameraState) => void;
   /** Something worth a line in the log, see `storage/diary.ts`. */
   onLog: (what: string, data: object) => void;
@@ -132,6 +135,11 @@ export function CameraPanel({ waiting, autoStart = false, tools = true, small = 
     let logged = '';
     let sentAt = 0;
 
+    const misses = new MissWatch(homography, width);
+    const stopWatching = watchSmall(video, SMALL_SIDE, (small) => { misses.look(small, performance.now()); });
+    const touched = () => { misses.touched(performance.now()); };
+    window.addEventListener('pointerdown', touched);
+
     const grabber = new FrameGrabber();
     let timer = 0;
     const next = () => {
@@ -162,6 +170,7 @@ export function CameraPanel({ waiting, autoStart = false, tools = true, small = 
         if (seen !== 'same') onLogRef.current('saw', { seen, status, changedMm2, motion, tookMs: performance.now() - sentAt, ...(data.events.length > 0 && { homography: data.homography }) });
       }
       for (const event of data.events) onEventRef.current(event);
+      if (misses.judge(data, sentAt)) onEventRef.current({ type: 'miss' });
       next();
     };
     worker.onerror = () => {
@@ -171,10 +180,22 @@ export function CameraPanel({ waiting, autoStart = false, tools = true, small = 
     next();
     return () => {
       window.clearTimeout(timer);
+      stopWatching();
+      window.removeEventListener('pointerdown', touched);
       worker.terminate();
       workerRef.current = null;
     };
   }, [watching]);
+
+  useEffect(() => {
+    if (clears > 0) workerRef.current?.postMessage({ type: 'cleared' } satisfies ToWorker);
+  }, [clears]);
+
+  // The phone may hang where nobody looks at it.
+  const lost = state === 'noBoard';
+  useEffect(() => {
+    if (lost && 'vibrate' in navigator) navigator.vibrate([200, 100, 200]);
+  }, [lost]);
 
   // Leaving while the permission prompt is open must not leave the camera running.
   const mounted = useRef(true);
@@ -255,7 +276,7 @@ export function CameraPanel({ waiting, autoStart = false, tools = true, small = 
     transform: `translate(${shown.x}px, ${shown.y}px) scale(${shown.scale})`,
     '--view-scale': shown.scale,
   } as CSSProperties;
-  const message = status === 'blocked' ? 'blocked' : waiting ? 'takeout' : status;
+  const message = status === 'blocked' || status === 'noBoard' ? status : waiting ? 'takeout' : status;
 
   // Also after the camera was turned off, so that the recording isn't lost.
   const recordingFiles = typeof recording === 'object' && (
@@ -307,7 +328,7 @@ export function CameraPanel({ waiting, autoStart = false, tools = true, small = 
 
       {watching && (
         <div ref={sideRef} className="camera-side">
-          <p className={`camera-status is-${message}`} role="status">
+          <p className={`camera-status is-${message}`} role={message === 'noBoard' ? 'alert' : 'status'}>
             {t(`camera.status.${message}`)}
           </p>
           {tools && reading && (

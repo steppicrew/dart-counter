@@ -25,3 +25,8 @@ export function missesOnTakeout(game: X01State, clearedAt: number, dartsPerTurn:
   if (game.winner !== null || game.dartsInTurn === 0 || waitingForTakeout(game, clearedAt)) return 0;
   return dartsPerTurn - game.dartsInTurn;
 }
+
+/** Darts that no camera placed anywhere, and that nobody tapped, left nothing to pull out. */
+export function leftNothing(darts: readonly { xMm?: number | undefined }[]): boolean {
+  return darts.every((d) => d.xMm === undefined);
+}

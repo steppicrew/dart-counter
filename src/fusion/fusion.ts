@@ -3,10 +3,14 @@
 //
 // The cameras' clocks are never compared; only the arrival time here counts.
 
-import type { DetectorEvent, Tip } from '../vision/detector.ts';
+import type { CameraEvent } from '../protocol/messages.ts';
+import type { Tip } from '../vision/detector.ts';
 import { combine, type FusedDart } from './combine.ts';
 
-export type FusionEvent = ({ type: 'dart' } & FusedDart) | { type: 'takeout' };
+export type FusionEvent = ({ type: 'dart' } & FusedDart) 
+  /** A throw that left no dart in the board: it bounced out or went past. */
+  | { type: 'miss' }
+  | { type: 'takeout' };
 
 /** Reports about one throw arrive within this time. */
 export const THROW_WINDOW_MS = 1500;
@@ -17,6 +21,12 @@ export const BUSY_WINDOW_MS = 3500;
  * another dart, even if it places it somewhere else.
  */
 export const LATE_MS = 4000;
+/**
+ * How long a miss waits for the other cameras: they may still find a dart. After that, half
+ * of those that can see the board must agree, and at least two of them if there are two:
+ * somebody walking past one phone is no throw.
+ */
+const MISS_WINDOW_MS = 3000;
 /** Darts that one camera reports within this time were found in the same picture. */
 const SAME_LOOK_MS = 100;
 /** So long after the first camera saw an empty board, the others needn't all agree. */
@@ -29,9 +39,11 @@ interface Throw {
   /** The camera that saw it first. */
   reporter: string;
   tips: Map<string, Tip>;
+  /** The cameras that saw something fly, but no new dart. */
+  misses: Set<string>;
   /** The camera that reported it had just reported another one, from the same picture. */
   extra: boolean;
-  /** Set once it was passed on. */
+  /** Set once it was passed on. A dart that no camera saw in the board stays null. */
   result: FusedDart | null;
 }
 
@@ -62,7 +74,7 @@ export class Fusion {
     this.cameras.delete(id);
   }
 
-  report(id: string, event: DetectorEvent, now: number): FusionEvent[] {
+  report(id: string, event: CameraEvent, now: number): FusionEvent[] {
     this.setCamera(id, true);
     const camera = this.cameras.get(id);
     if (!camera) return [];
@@ -74,6 +86,8 @@ export class Fusion {
         camera.empty = true;
         this.emptySince ??= now;
       }
+    } else if (event.type === 'miss') {
+      this.addMiss(id, now);
     } else {
       camera.sawDarts = true;
       camera.empty = false;
@@ -89,8 +103,15 @@ export class Fusion {
     for (const t of this.throws) {
       if (t.result) continue;
       const waitedMs = now - t.since;
+      if (t.tips.size === 0) {
+        const others = [...this.cameras].filter(([id, c]) => c.watching && !t.misses.has(id)).length;
+        if (others > 0 && waitedMs < MISS_WINDOW_MS) continue;
+        this.throws = this.throws.filter((other) => other !== t);
+        if (others === 0 || (t.misses.size >= 2 && t.misses.size >= others)) events.push({ type: 'miss' });
+        continue;
+      }
       const waiting = [...this.cameras].some(
-        ([id, c]) => c.watching && !t.tips.has(id) && waitedMs < (c.busy ? BUSY_WINDOW_MS : THROW_WINDOW_MS),
+        ([id, c]) => c.watching && !t.tips.has(id) && !t.misses.has(id) && waitedMs < (c.busy ? BUSY_WINDOW_MS : THROW_WINDOW_MS),
       );
       if (waiting) continue;
       if (t.extra && this.isContradicted(t)) {
@@ -135,6 +156,13 @@ export class Fusion {
     }
   }
 
+  private addMiss(id: string, now: number): void {
+    // Another camera did see the dart, or saw something fly too.
+    const target = this.throws.find((t) => !t.tips.has(id) && !t.misses.has(id) && now - t.since < LATE_MS);
+    if (target) target.misses.add(id);
+    else this.throws.push({ since: now, reporter: id, tips: new Map(), misses: new Set([id]), extra: false, result: null });
+  }
+
   private addTip(id: string, tip: Tip, now: number, extra: boolean): void {
     // A camera reports each dart once, so its report belongs to a throw it hasn't seen: one
     // still open, one passed on a moment ago, or a known dart close by. The nearest one wins.
@@ -144,12 +172,13 @@ export class Fusion {
       return Math.hypot(at.xMm - tip.xMm, at.yMm - tip.yMm);
     };
     const [target] = this.throws
-      .filter((t) => !t.tips.has(id) && (!t.result || now - t.since < LATE_MS || distance(t) < SAME_DART_MM))
+      // A camera that saw no dart in this throw now sees the next one.
+      .filter((t) => !t.tips.has(id) && !t.misses.has(id) && (!t.result || now - t.since < LATE_MS || distance(t) < SAME_DART_MM))
       .sort((a, b) => distance(a) - distance(b));
     if (target) {
       target.tips.set(id, tip);
       return;
     }
-    this.throws.push({ since: now, reporter: id, tips: new Map([[id, tip]]), extra, result: null });
+    this.throws.push({ since: now, reporter: id, tips: new Map([[id, tip]]), misses: new Set(), extra, result: null });
   }
 }

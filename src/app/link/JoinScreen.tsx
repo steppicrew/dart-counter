@@ -23,6 +23,7 @@ export function JoinScreen({ offer, onLeave }: { offer: Signal | null; onLeave: 
   const [code, setCode] = useState('');
   const [alive, setAlive] = useState(false);
   const [waiting, setWaiting] = useState(false);
+  const [clears, setClears] = useState(0);
   /** The camera is running: its picture fills the screen. */
   const [live, setLive] = useState(false);
   const [more, setMore] = useState(false);
@@ -46,6 +47,7 @@ export function JoinScreen({ offer, onLeave }: { offer: Signal | null; onLeave: 
       const { peer, code: answer } = await Peer.join(signal, {
         onMessage: (msg) => {
           if (msg.type === 'turn') setWaiting(msg.waiting);
+          else if (msg.type === 'cleared') setClears((n) => n + 1);
         },
         onAlive: (now) => {
           setAlive(now);
@@ -115,6 +117,7 @@ export function JoinScreen({ offer, onLeave }: { offer: Signal | null; onLeave: 
           <CameraPanel
             autoStart
             waiting={waiting}
+            clears={clears}
             tools={more || !live}
             onState={onState}
             onLog={onLog}
