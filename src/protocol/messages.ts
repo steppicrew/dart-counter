@@ -1,9 +1,10 @@
 // Messages between the host phone and the devices linked to it: cameras and displays. Pure.
 
-import { replay, type GameConfig } from '../game/games.ts';
+import { isX01Config, replay, type GameConfig } from '../game/games.ts';
 import { MINI_GAMES } from '../game/minigames.ts';
 import type { InRule, OutRule, ThrownDart } from '../game/x01.ts';
 import type { DetectorEvent } from '../vision/detector.ts';
+import { parseControl, parseViewPart, type CameraControl, type ViewPart } from './control.ts';
 
 /** What a camera reports: besides darts and takeouts, a throw that left no dart in the board. */
 export type CameraEvent = DetectorEvent | { type: 'miss' };
@@ -38,7 +39,9 @@ export interface SharedGame {
 export type Command =
   | { do: 'throw'; dart: ThrownDart }
   | { do: 'correct'; index: number; dart: ThrownDart }
-  | { do: 'undo' | 'restMissed' | 'boardCleared' | 'rematch' };
+  | { do: 'undo' | 'restMissed' | 'boardCleared' | 'rematch' | 'quit' }
+  /** Only while no game is running. */
+  | { do: 'start'; config: GameConfig };
 
 export const PROTOCOL_VERSION = 1;
 
@@ -60,10 +63,24 @@ export type ProtocolMessage =
   | { v: 1; type: 'turn'; waiting: boolean }
   /** Host → camera: the darts are out. A camera that didn't notice starts afresh. */
   | { v: 1; type: 'cleared' }
+  /** Host → camera: a controller or second screen shows everything, so the camera's own screen may go dark. */
+  | { v: 1; type: 'controlled'; on: boolean }
   /** Host → display, after every change. Null while no game is running. */
   | { v: 1; type: 'game'; game: SharedGame | null }
   /** Display → host. `n` is how many darts the display knew of, to spot a tap that came too late. */
-  | { v: 1; type: 'command'; n: number; command: Command };
+  | { v: 1; type: 'command'; n: number; command: Command }
+  /** Host → display: the cameras it can look after. 0 is the host's own. */
+  | { v: 1; type: 'cameras'; cameras: CameraStatus[] }
+  /** Display → host → camera. The camera itself ignores the number. */
+  | { v: 1; type: 'control'; camera: number; control: CameraControl }
+  /** Camera → host → display, only when asked for with `look`. */
+  | ({ v: 1; type: 'view'; camera: number } & ViewPart);
+
+export interface CameraStatus {
+  n: number;
+  name: string;
+  state: CameraState | 'lost';
+}
 
 /** Longest `what` and `data` of a log line. */
 const MAX_WHAT = 40;
@@ -74,7 +91,9 @@ const MAX_NAME = 60;
 const MAX_DARTS = 5000;
 const IN_RULES: readonly InRule[] = ['straight', 'double'];
 const OUT_RULES: readonly OutRule[] = ['straight', 'double', 'master'];
-const SIMPLE_COMMANDS = ['undo', 'restMissed', 'boardCleared', 'rematch'] as const;
+const SIMPLE_COMMANDS = ['undo', 'restMissed', 'boardCleared', 'rematch', 'quit'] as const;
+const MAX_CAMERAS = 100;
+const MAX_CAMERA_N = 1e6;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const isCount = (v: unknown, max: number): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= max;
@@ -105,6 +124,8 @@ export function parseMessage(text: string): ProtocolMessage | null {
     }
     case 'turn':
       return typeof m['waiting'] === 'boolean' ? { v: 1, type: 'turn', waiting: m['waiting'] } : null;
+    case 'controlled':
+      return typeof m['on'] === 'boolean' ? { v: 1, type: 'controlled', on: m['on'] } : null;
     case 'event': {
       const event = parseEvent(m['event']);
       return event && { v: 1, type: 'event', event };
@@ -124,9 +145,31 @@ export function parseMessage(text: string): ProtocolMessage | null {
       const { n } = m;
       return command && isCount(n, MAX_DARTS) ? { v: 1, type: 'command', n, command } : null;
     }
+    case 'cameras': {
+      const { cameras } = m;
+      if (!Array.isArray(cameras) || cameras.length > MAX_CAMERAS) return null;
+      const parsed = cameras.map(parseCamera);
+      return parsed.every((c) => c !== null) ? { v: 1, type: 'cameras', cameras: parsed } : null;
+    }
+    case 'control': {
+      const control = parseControl(m['control']);
+      const { camera } = m;
+      return control && isCount(camera, MAX_CAMERA_N) ? { v: 1, type: 'control', camera, control } : null;
+    }
+    case 'view': {
+      const part = parseViewPart(m);
+      const { camera } = m;
+      return part && isCount(camera, MAX_CAMERA_N) ? { v: 1, type: 'view', camera, ...part } : null;
+    }
     default:
       return null;
   }
+}
+
+function parseCamera(c: unknown): CameraStatus | null {
+  if (!isObject(c) || !isCount(c['n'], MAX_CAMERA_N)) return null;
+  const state = c['state'] === 'lost' ? 'lost' : CAMERA_STATES.find((s) => s === c['state']);
+  return state && typeof c['name'] === 'string' ? { n: c['n'], name: c['name'].slice(0, MAX_NAME), state } : null;
 }
 
 function parseGame(g: unknown): SharedGame | null {
@@ -187,6 +230,10 @@ function parseCommand(c: unknown): Command | null {
   if (!isObject(c)) return null;
   const simple = SIMPLE_COMMANDS.find((name) => name === c['do']);
   if (simple) return { do: simple };
+  if (c['do'] === 'start') {
+    const config = parseConfig(c['config']);
+    return config && config.players.length > 0 && (!isX01Config(config) || config.startScore > 0) ? { do: 'start', config } : null;
+  }
   const dart = parseDart(c['dart']);
   if (!dart) return null;
   if (c['do'] === 'throw') return { do: 'throw', dart };

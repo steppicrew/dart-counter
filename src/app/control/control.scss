@@ -1,0 +1,68 @@
+@use '../vars' as vars;
+
+.board-view,
+.remote-camera {
+  display: flex;
+  flex-direction: column;
+  gap: vars.$space;
+  min-width: 0;
+
+  p {
+    margin: 0;
+  }
+}
+
+.board-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: vars.$space;
+
+  button {
+    flex: 1;
+  }
+}
+
+.board-tabs,
+.remote-camera {
+  [aria-pressed='true'] {
+    border-color: vars.$color-accent;
+    background: vars.$color-accent-bg;
+  }
+
+  .is-troubled {
+    border-color: vars.$color-danger;
+    color: vars.$color-danger;
+  }
+}
+
+.remote-picture {
+  --tallest: 56dvh;
+
+  position: relative;
+  align-self: center;
+  // As wide as fits, without getting taller than that.
+  width: min(100%, var(--tallest) * var(--shape));
+  overflow: hidden;
+  border-radius: vars.$space;
+  background: #000;
+
+  > svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  // The wires must not hide the picture.
+  .board-outline > path {
+    stroke-width: 1px;
+    opacity: 0.6;
+  }
+}
+
+.remote-dart {
+  fill: vars.$marker;
+  stroke: #000;
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}

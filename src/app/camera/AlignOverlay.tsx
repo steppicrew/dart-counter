@@ -3,16 +3,17 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { BoardKind } from '../../board/electronic.ts';
 import { FrameGrabber, listCameras, setZoom, zoomRange, type CameraChoice } from '../../camera/camera.ts';
-import { loadCalibration, saveCalibration } from '../../storage/calibration.ts';
-import { HANDLE_POINTS, refineHomography } from '../../vision/calibration.ts';
+import { loadCalibration } from '../../storage/calibration.ts';
+import { HANDLE_POINTS } from '../../vision/calibration.ts';
 import type { Found } from '../../vision/findBoard.ts';
 import type { FindRequest } from '../../vision/findWorker.ts';
-import { fitHomography, project, viewAngleDeg, type Homography, type Point } from '../../vision/homography.ts';
+import { fitHomography, MIN_VIEW_ANGLE_DEG, project, viewAngleDeg, type Point } from '../../vision/homography.ts';
 import { BoardOutline } from './BoardOutline.tsx';
+import { Handles } from './Handles.tsx';
+import { nearestHandle } from './nearestHandle.ts';
+import { settle, type Aligned } from './settle.ts';
 import { WHOLE_PICTURE, type View } from './view.ts';
 
-/** The two numbers on either side of each handle's wire, in HANDLE_POINTS order; then the bull. */
-const HANDLE_LABELS = ['20|1', '6|10', '3|19', '11|14', ''];
 const KINDS: BoardKind[] = ['steel', 'electronic'];
 
 const LOUPE_PX = 120;
@@ -23,15 +24,10 @@ const GRAB_PX = 36;
 const MAX_SCALE = 8;
 /** Pause before looking again whether the board is still where it was found. */
 const FOLLOW_MS = 1000;
-/** Below this, tests on synthetic frames lose darts. */
-const MIN_VIEW_ANGLE_DEG = 30;
-
-export interface Aligned {
-  homography: Homography;
-  kind: BoardKind;
-  width: number;
-  height: number;
-}
+/** Found this often in the same place, nobody has to confirm it. */
+const STEADY_LOOKS = 4;
+/** The same place: moved by less than this share of the picture. */
+const STEADY_SHARE = 0.01;
 
 type Gesture =
   | { type: 'drag'; pointer: number; index: number; dx: number; dy: number; before: Point[] }
@@ -41,28 +37,37 @@ type Gesture =
 /**
  * The user drags five handles onto the board; then the board's edges pull the outline
  * exactly into place. Two fingers enlarge the picture, one moves it.
+ * A board that is found and keeps still needs no hand at all: the phone may hang out of reach.
  */
-export function AlignOverlay({ stream, videoRef, bar, view, style, onView, onCamera, onDone, onCancel }: {
+export function AlignOverlay({ stream, videoRef, bar, view, style, only = null, onView, onCamera, onHandles, onDone, onCancel }: {
   stream: MediaStream;
   videoRef: RefObject<HTMLVideoElement | null>;
   /** Where the controls go, below the picture. */
   bar: HTMLElement | null;
   view: View;
   style: CSSProperties | undefined;
+  /** The kind of board, if somebody said it already. */
+  only?: BoardKind | null;
   onView: (v: View) => void;
   onCamera: (id: string) => void;
+  /** Where the points are now, for a device that looks on. */
+  onHandles: (handles: Point[], kind: BoardKind) => void;
   onDone: (a: Aligned) => void;
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
   const [picture, setPicture] = useState<{ width: number; height: number } | null>(null);
   const [handles, setHandles] = useState<Point[]>([]);
-  const [kind, setKind] = useState<BoardKind>('steel');
-  const [chosenKind, setChosenKind] = useState<BoardKind | null>(null);
+  const [kind, setKind] = useState<BoardKind>(only ?? 'steel');
+  const [chosenKind, setChosenKind] = useState(only);
   const [active, setActive] = useState<number | null>(null);
   /** Whose points these are. Nobody placed the default ones, so they can't be trusted. */
   const [placed, setPlaced] = useState<'default' | 'saved' | 'found' | 'user'>('default');
   const [failed, setFailed] = useState(false);
+  /** Somebody is at work here, so nothing starts by itself. */
+  const [touched, setTouched] = useState(false);
+  /** How many times in a row the board was found in the same place. */
+  const [steady, setSteady] = useState(0);
   const [cameras, setCameras] = useState<CameraChoice[]>([]);
   const [zoom, setZoomState] = useState(() => zoomRange(stream));
   const loupeRef = useRef<HTMLCanvasElement>(null);
@@ -94,7 +99,7 @@ export function AlignOverlay({ stream, videoRef, bar, view, style, onView, onCam
       setPicture({ width, height });
       setHandles(same ? saved.handles : defaultHandles(width, height));
       setPlaced(same ? 'saved' : 'default');
-      if (saved) setKind(saved.kind);
+      if (saved && !only) setKind(saved.kind);
       // Some browsers know the zoom only once the picture runs.
       setZoomState(zoomRange(stream));
     };
@@ -107,7 +112,7 @@ export function AlignOverlay({ stream, videoRef, bar, view, style, onView, onCam
       video.removeEventListener('loadedmetadata', onResize);
       video.removeEventListener('resize', onResize);
     };
-  }, [videoRef, stream, camera]);
+  }, [videoRef, stream, camera, only]);
 
   const searching = picture !== null && (placed === 'default' || placed === 'saved');
   // Look for the board until the user takes over: the phone may still be moved after it was found.
@@ -118,6 +123,7 @@ export function AlignOverlay({ stream, videoRef, bar, view, style, onView, onCam
     const worker = new Worker(new URL('../../vision/findWorker.ts', import.meta.url), { type: 'module' });
     const grabber = new FrameGrabber();
     let timer = 0;
+    let last: Point[] = [];
     const look = () => {
       const image = grabber.grab(video);
       if (!image) {
@@ -129,11 +135,20 @@ export function AlignOverlay({ stream, videoRef, bar, view, style, onView, onCam
     };
     worker.onmessage = ({ data: found }: MessageEvent<Found | null>) => {
       if (found) {
-        setHandles(HANDLE_POINTS.map((p) => project(found.h, p.x, p.y)));
+        const points = HANDLE_POINTS.map((p) => project(found.h, p.x, p.y));
+        const reach = STEADY_SHARE * Math.max(video.videoWidth, video.videoHeight);
+        const still = points.every((p, i) => Math.hypot(p.x - (last[i]?.x ?? Infinity), p.y - (last[i]?.y ?? Infinity)) < reach);
+        last = points;
+        setSteady((n) => (still ? n + 1 : 1));
+        setHandles(points);
         setKind(found.kind);
         setPlaced('found');
         setFailed(false);
-      } else setPlaced((before) => (before === 'found' ? 'saved' : before));
+      } else {
+        last = [];
+        setSteady(0);
+        setPlaced((before) => (before === 'found' ? 'saved' : before));
+      }
       timer = window.setTimeout(look, found ? FOLLOW_MS : 500);
     };
     look();
@@ -142,6 +157,15 @@ export function AlignOverlay({ stream, videoRef, bar, view, style, onView, onCam
       worker.terminate();
     };
   }, [following, videoRef, chosenKind]);
+
+  useEffect(() => {
+    if (picture) onHandles(handles, kind);
+  }, [picture, handles, kind, onHandles]);
+
+  const startRef = useRef(() => {});
+  useEffect(() => {
+    if (steady >= STEADY_LOOKS && !touched) startRef.current();
+  }, [steady, touched]);
 
   const activePoint = active === null ? undefined : handles[active];
   useEffect(() => {
@@ -162,9 +186,26 @@ export function AlignOverlay({ stream, videoRef, bar, view, style, onView, onCam
     ctx.stroke();
   }, [activePoint, videoRef, view.scale]);
 
+  const homography = picture && fitHomography(HANDLE_POINTS, handles);
+  const tooFlat = homography !== null && viewAngleDeg(homography) < MIN_VIEW_ANGLE_DEG;
+
+  const finish = () => {
+    const video = videoRef.current;
+    const image = video && new FrameGrabber().grab(video);
+    if (!picture || !homography || !image) return;
+    const settled = settle(image, homography, kind);
+    if (settled) onDone(settled);
+    // Points that somebody placed are good enough to start with.
+    else if (placed === 'default') setFailed(true);
+    else onDone({ homography, handles, kind, ...picture });
+  };
+  useEffect(() => {
+    // Too flat a view needs somebody to read the warning.
+    startRef.current = tooFlat ? () => {} : finish;
+  });
+
   if (!picture) return null;
   const { width, height } = picture;
-  const homography = fitHomography(HANDLE_POINTS, handles);
   // Handles keep their size on screen, roughly, whatever the camera's resolution.
   const unit = Math.max(width, height) / 100 / view.scale;
 
@@ -197,6 +238,7 @@ export function AlignOverlay({ stream, videoRef, bar, view, style, onView, onCam
   const onPointerDown = (e: PointerEvent<SVGSVGElement>) => {
     const svg = e.currentTarget;
     svg.setPointerCapture(e.pointerId);
+    setTouched(true);
     const p = { x: e.clientX, y: e.clientY };
     pointers.current.set(e.pointerId, p);
     const two = twoFingers();
@@ -208,10 +250,9 @@ export function AlignOverlay({ stream, videoRef, bar, view, style, onView, onCam
       return;
     }
     const at = toPicture(svg, p);
-    const distances = handles.map((h) => Math.hypot(h.x - at.x, h.y - at.y));
-    const index = distances.indexOf(Math.min(...distances));
-    const handle = handles[index];
-    if (handle && (distances[index] ?? Infinity) < GRAB_PX * at.perPixel) {
+    const index = nearestHandle(handles, at, GRAB_PX * at.perPixel);
+    const handle = index === null ? undefined : handles[index];
+    if (index !== null && handle) {
       setActive(index);
       setPlaced('user');
       // Grabbing beside the centre must not make the handle jump, and keeps it visible beside the finger.
@@ -259,29 +300,6 @@ export function AlignOverlay({ stream, videoRef, bar, view, style, onView, onCam
     void setZoom(stream, value);
   };
 
-  const accept = (h: Homography, points: Point[], kind: BoardKind) => {
-    void saveCalibration({ width, height, handles: points, kind, ...(camera && { camera }), ...(zoom && { zoom: zoom.value }) });
-    onDone({ homography: h, kind, width, height });
-  };
-
-  const finish = () => {
-    const video = videoRef.current;
-    const image = video && new FrameGrabber().grab(video);
-    if (!homography || !image) return;
-    for (const k of [kind, ...KINDS.filter((other) => other !== kind)]) {
-      const refined = refineHomography(image, homography, k);
-      if (refined) {
-        accept(refined.h, HANDLE_POINTS.map((p) => project(refined.h, p.x, p.y)), k);
-        return;
-      }
-    }
-    // Points that somebody placed are good enough to start with.
-    if (placed === 'default') setFailed(true);
-    else accept(homography, handles, kind);
-  };
-
-  const tooFlat = homography !== null && viewAngleDeg(homography) < MIN_VIEW_ANGLE_DEG;
-
   return (
     <>
       <BoardOutline
@@ -294,16 +312,7 @@ export function AlignOverlay({ stream, videoRef, bar, view, style, onView, onCam
         onPointerUp={onPointerEnd}
         onPointerCancel={onPointerEnd}
       >
-        {handles.map((p, i) => (
-          <g key={i} className="align-handle" data-handle={i} transform={`translate(${p.x} ${p.y})`}>
-            <circle r={unit * 2.2} className="align-halo" />
-            <circle r={unit * 2.2} />
-            <path d={cross(unit)} />
-            <text {...labelOffset(i, unit)} fontSize={unit * 3} textAnchor="middle" dominantBaseline="central">
-              {HANDLE_LABELS[i]}
-            </text>
-          </g>
-        ))}
+        <Handles points={handles} unit={unit} />
       </BoardOutline>
       <canvas ref={loupeRef} className="align-loupe" width={LOUPE_PX * 2} height={LOUPE_PX * 2} hidden={active === null} />
       {/* Out of the way during a drag: it may cover a point. */}
@@ -357,19 +366,7 @@ export function AlignOverlay({ stream, videoRef, bar, view, style, onView, onCam
   );
 }
 
-/** Four short lines that leave the exact spot free. */
-function cross(unit: number): string {
-  const [a, b] = [unit * 0.5, unit * 2.2];
-  return `M${a} 0H${b}M${-a} 0H${-b}M0 ${a}V${b}M0 ${-a}V${-b}`;
-}
-
 function defaultHandles(width: number, height: number): Point[] {
   const scale = (Math.min(width, height) * 0.36) / 170;
   return HANDLE_POINTS.map((p) => ({ x: width / 2 + p.x * scale, y: height / 2 - p.y * scale }));
-}
-
-/** Labels sit outside the board: above, right, below, left. */
-function labelOffset(i: number, unit: number): { x: number; y: number } {
-  const p = HANDLE_POINTS[i] ?? { x: 0, y: 0 };
-  return { x: (p.x / 170) * unit * 6, y: (-p.y / 170) * unit * 4.5 };
 }

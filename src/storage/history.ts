@@ -2,8 +2,9 @@
 
 import { get, update } from 'idb-keyval';
 import type { PastGame } from '../game/history.ts';
+import { storageKey } from './name.ts';
 
-const KEYS = { games: 'doublecheck.history', players: 'doublecheck.players' } as const;
+const KEYS = { games: storageKey('history'), players: storageKey('players') } as const;
 
 export interface History {
   games: PastGame[];

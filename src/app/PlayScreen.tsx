@@ -11,12 +11,18 @@ import { CameraPanel } from './camera/CameraPanel.tsx';
 import { CameraBar } from './link/CameraBar.tsx';
 import { CameraList } from './link/CameraList.tsx';
 import { LostDevices } from './link/LostDevices.tsx';
-import { camerasOf, clearBoard, listen, listenToDisplays, namesOf, OWN_CAMERA, reportOwn, setOwnState, setWaiting, showOnDisplays, useHostStore } from './link/hostStore.ts';
+import { cameraStatus, camerasOf, clearBoard, controlCamera, isControlled, listen, listenToControl, listenToDisplays, OWN_CAMERA, reportOwn, setOwnState, setWaiting, showOnDisplays, showView, useHostStore } from './link/hostStore.ts';
+import { BoardView } from './control/BoardView.tsx';
+import { GameControl } from './control/GameControl.tsx';
 import { Board } from './board/Board.tsx';
 import { useGameStore } from './gameStore.ts';
-import { Scoreboard, TurnView } from './Score.tsx';
+import { DarkScreen } from './DarkScreen.tsx';
+import { EndButton } from './EndButton.tsx';
+import { CurrentPlayer, Scoreboard, TurnView } from './Score.tsx';
+import { Sheet } from './Sheet.tsx';
 import { useTurn } from './useTurn.ts';
-import type { Command } from '../protocol/messages.ts';
+import type { CameraView } from '../protocol/control.ts';
+import type { Command, SharedGame } from '../protocol/messages.ts';
 import { note } from '../storage/diary.ts';
 import { useSubscription } from '../subscription/subscriptionStore.ts';
 import { LockedCamera } from './subscription/LockedCamera.tsx';
@@ -26,17 +32,19 @@ import './PlayScreen.scss';
 
 const MISS: ThrownDart = { segment: 0, multiplier: 0 };
 
+const showOwnView = (view: CameraView) => { showView(0, view); };
 const logOwn = (what: string, data: object) => { note(OWN_CAMERA, what, data); };
 
 export function PlayScreen({ game }: { game: GameState }) {
   const { t } = useTranslation();
   const darts = useGameStore((s) => s.darts);
   const checkout = useGameStore((s) => s.checkout);
-  const { throwDart, correct, undo, rematch, quit } = useGameStore.getState();
+  const mode = useGameStore((s) => s.setup.mode ?? 'simple');
+  const { throwDart, correct, undo, rematch, quit, setSetup } = useGameStore.getState();
   const { turnDarts, correcting, setCorrecting, markers } = useTurn(game, darts);
-  const [confirmEnd, setConfirmEnd] = useState(false);
   const [byHand, setByHand] = useState(false);
-  const [more, setMore] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const [tools, setTools] = useState<HTMLElement | null>(null);
 
   /** Completed turns when the camera last saw an empty board. */
   const [clearedAt, setClearedAt] = useState(() => completedTurns(game));
@@ -109,7 +117,9 @@ export function PlayScreen({ game }: { game: GameState }) {
     else if (command.do === 'undo') undo();
     else if (command.do === 'rematch') {
       if (now.game.winner !== null) rematch();
-    } else if (now.game.winner !== null) return;
+    } else if (command.do === 'quit') quit();
+    // Meant for when no game was running.
+    else if (command.do === 'start' || now.game.winner !== null) return;
     else if (command.do === 'boardCleared') {
       if (waiting) boardCleared();
     } else if (!waiting) restMissed();
@@ -120,26 +130,29 @@ export function PlayScreen({ game }: { game: GameState }) {
   });
   useEffect(() => listenToDisplays((command, n) => { onDisplayRef.current(command, n); }), []);
 
+  const views = useHostStore((s) => s.views);
   const clears = useHostStore((s) => s.clears);
   const blind = useHostStore(useShallow((s) => s.cameras.filter((c) => c.alive && c.state === 'noBoard').map((c) => c.n)));
   const ownBlind = useHostStore((s) => s.ownState === 'noBoard');
-  const linked = useHostStore(useShallow(({ ownName, ownState, cameras, displays }) => ({ ownName, ownState, cameras, displays })));
+  const devices = useHostStore(useShallow(({ ownName, ownState, ownReady, cameras, displays }) => ({ ownName, ownState, ownReady, cameras, displays })));
+  const linked = useMemo(() => cameraStatus(devices).filter((c) => c.n !== 0), [devices]);
   const unnamed = t('link.unnamed');
-  const cameras = useMemo(() => camerasOf(linked, unnamed), [linked, unnamed]);
+  const cameras = useMemo(() => camerasOf(devices, unnamed), [devices, unnamed]);
   const watched = useHostStore((s) => s.ownState !== 'off' || s.cameras.some((c) => c.alive));
 
-  useEffect(() => {
+  const shared = useMemo((): SharedGame => {
     // The older darts only matter for the score.
     const recent = darts.length - DARTS_PER_TURN;
-    showOnDisplays({
+    return {
       config: game.config,
       darts: darts.map((d, i) => (i < recent ? { segment: d.segment, multiplier: d.multiplier } : d)),
       waiting,
       watched,
       blind: ownBlind ? [0, ...blind] : blind,
       cameras,
-    });
+    };
   }, [game.config, darts, waiting, watched, blind, ownBlind, cameras]);
+  useEffect(() => { showOnDisplays(shared); }, [shared]);
   useEffect(() => () => { showOnDisplays(null); }, []);
 
   /** This phone's own camera is scoring: its picture and the buttons share the screen, without scrolling. */
@@ -149,82 +162,99 @@ export function PlayScreen({ game }: { game: GameState }) {
   const locked = useSubscription((s) => !s.unlocked) && cameraOff;
   const showBoard = !watching || byHand || correcting !== null;
 
+  const controlled = useHostStore(isControlled);
+  const live = watching && !showBoard;
+  const over = game.winner !== null;
+
+  if (mode === 'controller') {
+    return (
+      <GameControl
+        shared={shared}
+        game={game}
+        checkout={checkout}
+        cameras={linked}
+        views={views}
+        isHost
+        alert={<LostDevices />}
+        extra={<><CameraList /><ShareLog /></>}
+        onCommand={(n, command) => { onDisplay(command, n); }}
+        onControl={controlCamera}
+      />
+    );
+  }
+
   return (
-    <main className={clsx('play', watching && 'is-watching', watching && !showBoard && 'is-live')}>
-      <Scoreboard game={game} />
+    <main className={clsx('play', watching && 'is-watching', live && 'is-live')}>
+      {live ? !over && <CurrentPlayer game={game} /> : <Scoreboard game={game} />}
       <TurnView game={game} darts={darts} checkout={checkout} correcting={correcting} onSelect={setCorrecting} canMiss={watched && !waiting} />
 
       <LostDevices />
       {/* This phone's own camera has its warning in its picture. */}
-      {linked.cameras.filter((c) => c.alive && c.state === 'noBoard').map(({ id }) => (
-        <p key={id} className="play-alert" role="alert">{t('play.cameraBlind', { name: namesOf(linked, unnamed)[id] ?? '' })}</p>
+      {linked.filter((c) => c.state === 'noBoard').map(({ n, name }) => (
+        <p key={n} className="play-alert" role="alert">{t('play.cameraBlind', { name })}</p>
       ))}
-      {linked.cameras.length > 0 && <CameraBar cameras={cameras} />}
-      {locked ? <LockedCamera /> : <CameraPanel waiting={waiting} clears={clears} tools={more} small={showBoard} onEvent={reportOwn} onState={setOwnState} onLog={logOwn} />}
-      {(!watching || more) && <CameraList />}
-      {(watched || more) && (!watching || more) && <ShareLog />}
+      {/* Else the tabs above the board show them. */}
+      {live && devices.cameras.length > 0 && <CameraBar cameras={cameras} />}
+      {mode === 'master' && (locked ? (
+        <LockedCamera />
+      ) : (
+        <CameraPanel
+          autoStart
+          waiting={waiting}
+          clears={clears}
+          tools={tools}
+          small={showBoard}
+          listen={listenToControl}
+          onView={showOwnView}
+          onEvent={reportOwn}
+          onState={setOwnState}
+          onLog={logOwn}
+        />
+      ))}
 
-      {showBoard && <Board markers={markers} disabled={game.winner !== null && correcting === null} onDart={enter} />}
+      {showBoard && (
+        <BoardView cameras={linked} views={views} markers={markers} forceBoard={correcting !== null} onControl={controlCamera}>
+          <Board markers={markers} disabled={over && correcting === null} onDart={enter} />
+        </BoardView>
+      )}
 
       <div className="play-actions">
-        {/* Bounce-outs and misses leave nothing to pull out, so no camera can end this turn. */}
-        {watched && !waiting && !(watching && showBoard) && game.winner === null && (
-          <button
-            type="button"
-            className="is-wide"
-            onClick={restMissed}
-          >
-            {t('play.restMissed')}
-          </button>
-        )}
-        {/* A way out when no takeout can be seen, for example after three darts entered by hand. */}
-        {watched && waiting && !(watching && showBoard) && game.winner === null && (
-          <button
-            type="button"
-            className="is-wide"
-            onClick={boardCleared}
-          >
-            {t('play.boardCleared')}
+        {/* Bounce-outs and misses leave nothing to pull out, so no camera can end this turn. The second is
+            a way out when no takeout can be seen, for example after three darts entered by hand. */}
+        {watched && !(watching && showBoard) && !over && (
+          <button type="button" className="is-wide" onClick={waiting ? boardCleared : restMissed}>
+            {t(waiting ? 'play.boardCleared' : 'play.restMissed')}
           </button>
         )}
         {showBoard && (
-          <button type="button" onClick={() => { enter(MISS); }} disabled={game.winner !== null && correcting === null}>
+          <button type="button" onClick={() => { enter(MISS); }} disabled={over && correcting === null}>
             {t('play.miss')}
           </button>
         )}
         {correcting !== null ? (
-          <button type="button" onClick={() => { setCorrecting(null); }}>
-            {t('play.cancel')}
-          </button>
+          <button type="button" onClick={() => { setCorrecting(null); }}>{t('play.cancel')}</button>
         ) : (
-          <button type="button" onClick={undo} disabled={darts.length === 0}>
-            {t('play.undo')}
-          </button>
+          <button type="button" onClick={undo} disabled={darts.length === 0}>{t('play.undo')}</button>
         )}
         {watching && correcting === null && (
           <button type="button" onClick={() => { setByHand(!byHand); }}>{t(byHand ? 'play.toCamera' : 'play.byHand')}</button>
         )}
-        {watching && !showBoard && (
-          <button type="button" aria-expanded={more} onClick={() => { setMore(!more); }}>{t(more ? 'play.less' : 'play.more')}</button>
-        )}
-        {(!watching || more) && (
-          <button
-            type="button"
-            className={clsx(confirmEnd && 'danger', watching && 'is-wide')}
-            onClick={() => {
-              if (confirmEnd) quit();
-              else setConfirmEnd(true);
-            }}
-            onBlur={() => {
-              setConfirmEnd(false);
-            }}
-          >
-            {confirmEnd ? t('play.confirmEnd') : t('play.endGame')}
-          </button>
-        )}
+        <button type="button" aria-haspopup="dialog" onClick={() => { setSettings(true); }}>{t('play.settings')}</button>
       </div>
+      {live && <Scoreboard game={game} compact />}
 
-      {game.winner !== null && correcting === null && <WinOverlay game={game} winner={game.winner} onRematch={rematch} onUndo={undo} onQuit={quit} />}
+      <DarkScreen allowed={live && controlled && !ownBlind && !settings && !over} />
+      {settings && (
+        <Sheet title={t('play.settings')} onClose={() => { setSettings(false); }}>
+          {mode === 'simple' && (
+            <button type="button" onClick={() => { setSetup({ mode: 'master' }); setSettings(false); }}>{t('camera.start')}</button>
+          )}
+          <div ref={setTools} className="sheet-tools" />
+          {mode === 'master' && <><CameraList /><ShareLog /></>}
+          <EndButton onEnd={quit} />
+        </Sheet>
+      )}
+      {over && correcting === null && game.winner !== null && <WinOverlay game={game} winner={game.winner} onRematch={rematch} onUndo={undo} onQuit={quit} />}
     </main>
   );
 }

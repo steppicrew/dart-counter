@@ -8,7 +8,7 @@ export function WinOverlay({ game, winner, onRematch, onUndo, onQuit }: {
   winner: number;
   onRematch: () => void;
   onUndo: () => void;
-  /** Missing on a display: a new game is set up on the main phone. */
+  /** Missing on a display: a new game is set up on the controller or master camera. */
   onQuit?: () => void;
 }) {
   const { t } = useTranslation();

@@ -1,0 +1,45 @@
+@use '../vars' as vars;
+
+.wizard-card {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: vars.$space * 0.5 vars.$space;
+  padding: vars.$space * 1.5 vars.$space * 2;
+  text-align: left;
+
+  strong {
+    font-size: 1.125rem;
+  }
+
+  em {
+    color: vars.$color-accent;
+    font-size: 0.875rem;
+    font-style: normal;
+  }
+
+  span {
+    grid-column: 1 / -1;
+    color: vars.$color-text-muted;
+  }
+}
+
+.wizard-steps {
+  display: grid;
+  gap: vars.$space * 1.5;
+  margin: 0;
+  padding-left: vars.$space * 3;
+  line-height: 1.45;
+}
+
+.wizard-check {
+  display: flex;
+  gap: vars.$space;
+  align-items: center;
+  min-height: 44px;
+
+  input {
+    width: 22px;
+    height: 22px;
+    accent-color: vars.$color-accent;
+  }
+}

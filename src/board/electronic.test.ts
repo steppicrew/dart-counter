@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { toStandard } from './electronic.ts';
+import { fromStandard, toStandard } from './electronic.ts';
 import { RADII, scoreAt } from './geometry.ts';
 
 const score = (y: number, kind: 'steel' | 'electronic') => {
@@ -23,4 +23,14 @@ it('scores a steel board by its own rings', () => {
   };
   expect([17, 18, 171, 172].map(at)).toEqual([25, 20, 40, 0]);
   expect(toStandard('steel', 0, 200, radii).y).toBeCloseTo(198.8);
+});
+
+it('maps back onto the board it came from', () => {
+  for (const r of [0, 5, 15, 60, 100, 130, 165, 180]) {
+    const there = toStandard('electronic', 0.6 * r, 0.8 * r);
+    const back = fromStandard('electronic', there.x, there.y);
+    expect(back.x).toBeCloseTo(0.6 * r, 6);
+    expect(back.y).toBeCloseTo(0.8 * r, 6);
+  }
+  expect(fromStandard('steel', 12, 97)).toEqual({ x: 12, y: 97 });
 });

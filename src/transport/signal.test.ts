@@ -108,7 +108,7 @@ describe('messages', () => {
     for (const command of [{ do: 'throw', dart }, { do: 'correct', index: 4, dart }, { do: 'undo' }, { do: 'restMissed' }, { do: 'boardCleared' }, { do: 'rematch' }]) {
       expect(through({ type: 'command', n: 5, command })).toEqual({ v: 1, type: 'command', n: 5, command });
     }
-    for (const command of [{ do: 'quit' }, { do: 'throw' }, { do: 'correct', index: -1, dart }, { do: 'correct', dart }, null]) {
+    for (const command of [{ do: 'format' }, { do: 'throw' }, { do: 'correct', index: -1, dart }, { do: 'correct', dart }, null]) {
       expect(through({ type: 'command', n: 5, command })).toBeNull();
     }
     expect(through({ type: 'command', command: { do: 'undo' } })).toBeNull();

@@ -7,6 +7,7 @@ import { create } from 'zustand';
 import { isNative } from '../native/platform.ts';
 import { note } from '../storage/diary.ts';
 import { readRemembered, stillActive, type Plan } from './entitlement.ts';
+import { storageKey } from '../storage/name.ts';
 
 export type BuyResult = 'purchased' | 'pending' | 'cancelled' | 'error';
 
@@ -21,7 +22,7 @@ interface SubscriptionPlugin {
 const Subscription = registerPlugin<SubscriptionPlugin>('Subscription');
 
 // localStorage: it must be known before the first render, or a subscriber sees the offer flash by.
-const KEY = 'doublecheck.subscription';
+const KEY = storageKey('subscription');
 
 function remembered(): boolean {
   try {

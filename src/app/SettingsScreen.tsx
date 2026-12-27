@@ -6,7 +6,7 @@ import { privacyUrl } from '../native/platform.ts';
 import { ShareLog } from './ShareLog.tsx';
 import { SubscriptionLine } from './subscription/SubscriptionLine.tsx';
 import './link/link.scss';
-import './SetupScreen.scss';
+import './setup.scss';
 
 export function SettingsScreen() {
   const { t } = useTranslation();

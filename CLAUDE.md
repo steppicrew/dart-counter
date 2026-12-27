@@ -89,7 +89,7 @@ Coordinate system, as seen from the front of the board: origin at the bull, **+y
 
 ```
 src/
-  app/          React screens: setup, play, joining as a camera; app/camera and app/link belong to them
+  app/          React screens: wizard, play, joining as a camera or control center; app/control looks after cameras from afar
   board/        Geometry + scoreAt(), electronic boards, near-wire check (pure)
   game/         X01 (301/501, in and out rules, bust), checkout routes, mini games, autoScore, past games (pure, no DOM)
   camera/       getUserMedia, frame grabbing, zoom, choice of camera, wake lock
@@ -108,13 +108,30 @@ store-listing/  Texts and generated pictures for Google Play
 
 ### Roles
 
-- **Host:** runs game logic and fusion, shows the scoreboard. Can also be a camera.
-- **Camera:** runs capture + vision, sends detection reports to the host. A phone can be host and camera at the same time.
-- **Display:** a tablet, say, linked to the host by the same QR handshake (`#show=…` instead of `#join=…`; the host chooses the role). It shows the score and takes corrections, so that nobody touches the phone that films.
+What a user chooses in the wizard. Use these names everywhere, in the app and when talking about it:
+
+| English | German | Code | What it does |
+|---|---|---|---|
+| Simple mode | Einfacher Modus | `setup.mode: 'simple'` | no cameras, no setup, darts are entered by hand |
+| Controller | Controller | `'controller'` | always the host; controls all cameras, doesn't film |
+| Master camera | Hauptkamera | `'master'` | a camera that is the host too, when there is no controller |
+| Camera | Kamera | `JoinScreen` | only films and sends what it sees |
+
+- **Host** is the technical word for the one device that keeps the game and collects all data: the controller or the master camera. It runs game logic and fusion.
+- **Camera:** runs capture + vision, sends detection reports to the host.
+- **Display** (in the app: "second screen", only in Settings, not a role of its own): another device linked to the host by the same QR handshake (`#show=…` instead of `#join=…`; the host chooses the role). It shows the score, takes corrections, starts and ends games and looks after all cameras, so that nobody touches the phones that film.
+  - **Cameras from afar** (`app/control/`, `protocol/control.ts`): the display sends `control` messages with a camera's number (0 is the host's own); the host passes them on, and `CameraPanel` carries them out: `look`, `find`, `place`, `zoom`, `empty`, `on`, `off`. The answer to `look` is one JPEG (960 px) with the board's five points, as `view` messages of 12 kB. `RemoteCamera` asks once a second while it is on screen. A controller uses the same view directly: `GameControl` is the screen of both, on a controller fed by `PlayScreen`.
+  - **Dark screens** (`DarkScreen.tsx`): while there is a controller or a second screen (`controlled`), the cameras' screens go black after 20 s without a touch. They can't be switched off, because the camera stops with the page. The Android app also turns the brightness down.
   - It keeps no game of its own. After every change the host sends the config, the darts and what the cameras do (`game`), and `DisplayScreen` replays them. `Score.tsx` and `useTurn.ts` are shared with the play screen.
   - Every tap goes to the host as a `command`, handled in `PlayScreen` (`onDisplay`). It carries the number of darts the display knew of, and is ignored if that has changed since, so a double tap or a dart seen meanwhile does no harm. Corrections go by the dart's index instead.
   - Commands count only from devices invited as a display. Displays are kept apart from cameras in `hostStore`, so fusion never waits for them.
-  - While cameras score, the board on the display is locked until a dart is selected or "Enter by hand" is on. New games are set up on the host only.
+  - While cameras score, the board on the display is locked until a dart is selected or "Enter by hand" is on. While no game runs, the display shows the form for a new one.
+
+### Screens
+
+- **Wizard** (`app/wizard/`): which role this device has (see "Roles"), how to set it up, then players and rules. After a game it starts at the last step. A master camera's own camera opens with the game.
+- **Play:** while the camera scores, its picture fills the screen, with the current player and their darts on top and all scores at the bottom. Everything rarely needed is in a `Sheet` ("Settings"); `CameraPanel` puts its own buttons there through a portal (`tools`).
+- **Aligning needs no hand:** a board found four times in a row in the same place starts the scoring, unless somebody touched the picture or the view is too flat.
 
 ### From picture to score
 
@@ -142,7 +159,7 @@ store-listing/  Texts and generated pictures for Google Play
 - **A takeout** is also seen when the reference is out of date: after a hand, it is enough that the board is back where the darts were (`GONE_SHARE`). The number of darts a camera reports is not limited: a phone that missed one takeout once stayed silent for the rest of the game. The host also sends `cleared` after each takeout, and a camera that still believes in darts starts afresh.
 - **Throws that leave no dart** (`vision/missWatch.ts`): the detector only compares still views, so `watchSmall` looks at every video frame at 180×320, on the main thread. A throw is a stir that is at the board within 0.2 s and over within 1.9 s; hands come in slowly, cover whole cells or stay; flicker never changes a whole cell. If the detector then sees no new dart, it was a miss. The thresholds come from four recordings (13 throws, two of them bounce-outs, and three takeouts). Out to 650 mm from the bull (`lookFar`) only something small and very short counts, because people move there; no recording has such a throw yet. Touching the phone, a hand at the board in the last 3 s, a shaken phone, a switched lamp, the camera adapting to the light (a little in very many cells) and an arm that is taken away don't count.
 - **Electronic boards are compared on a smoothed picture** (`smooth`), because their fields are full of dark holes in which a dark barrel disappears. `SHADOW_RATIO` is stricter there: only what keeps 60 % of the light is a shadow.
-- **Recording** (`app/camera/recorder.ts`, "More" > "Record"): saves the camera's video and a text file with the alignment and every reading, to replay failures. The two are shared one by one (`RecordingFiles.tsx`) and kept until the user lets go of them. Recordings show people's homes: never commit them, this repository is public.
+- **Recording** (`app/camera/recorder.ts`, "Settings" > "Record"): saves the camera's video and a text file with the alignment and every reading, to replay failures. The two are shared one by one (`RecordingFiles.tsx`) and kept until the user lets go of them. Recordings show people's homes: never commit them, this repository is public.
 - **Log** (`storage/diary.ts`, "Share log"): always on, text only, never pictures or player names, the last 3000 lines, kept in IndexedDB. The host's log holds everything: what each camera reported, when it arrived, what fusion counted, what was entered, and what the player corrected (which is the truth to compare with). Camera phones send their own lines (alignment, what they saw) as `log` messages, and keep a copy.
 - `app/camera/AlignOverlay.tsx`: two fingers enlarge the view (a CSS transform; the frames for detection are untouched), and the camera's own zoom and the choice of camera appear where the browser offers them. The bar and the hints lie on the picture, and one finger pulls it out from under them. While scoring (`.is-live`), the picture fills the screen on the host and on camera phones, and `boardView` centres the board in the part that nothing covers. A view less than 30° off the front gets a warning, because tests lose darts there.
 - `vision/detector.ts`: warps each frame to a top view in mm (0.8 mm per pixel), waits until it is still, and compares with the last still view. Exposure changes, shadows and sub-pixel jitter are filtered out. A dart is the longest straight run across all changed pieces, because wires and same-coloured fields cut it up. The tip is the end nearer the camera, since everything above the board plane is displaced away from it. The camera therefore needs an oblique view (about 45°); straight from the front the dart hides its own tip. Known weak spot: a steel point lying along a wire of the same grey is partly lost, and the tip can be 20 mm off; a second camera angle is the real fix.
@@ -158,11 +175,11 @@ store-listing/  Texts and generated pictures for Google Play
 
 ### Start screen
 
-`app/HomeScreen.tsx` shows everything outside a game: one screen per tile of the bar at the bottom (`HOME_TABS` in `homeStore.ts`).
+`app/HomeScreen.tsx` is the wizard's last step and shows everything about the next game: one screen per tile of the bar at the bottom (`HOME_TABS` in `homeStore.ts`).
 
 - **Play** (`SetupScreen`) is only X01, ready to start, with the rules folded away. The other games are in **Other games** (`ModesScreen`), each with its own start button. Keep the first screen this short: new options belong in a tile.
-- **Who plays** is set with `PlayerPicker`: all saved names with a tick for those in the next game, whichever it is. It is folded into `NextPlayers` on the screens that start a game, so that players can change between two games without leaving them, and is open under **Players**, the only place where names are removed. They throw in the order they were ticked. An empty string in `setup.players` is a player without a name.
-- "Join as a camera or scoreboard" stays on the first screen, because it is the first thing a second device needs.
+- **Who plays** is set with `PlayerPicker`: all saved names with a tick for those in the next game, whichever it is. It is folded into `NextPlayers` on the screens that start a game, so that players can change between two games without leaving them, on a second screen, and is open under **Players**, the only place where names are removed. They throw in the order they were ticked. An empty string in `setup.players` is a player without a name.
+- The line under the start button names this device's role and leads back to the choice, where a second device joins.
 - The bar is not there during a game. `--bottom-bar` is its height, for whatever is fixed to the bottom.
 
 ### Misses, bounce-outs and busts
@@ -206,7 +223,7 @@ Today there is one implementation, `Peer` in `transport/peer.ts`: one WebRTC con
 - `webrtc`: default, works in the PWA on Android and iPhone, and mixed.
 - `nearby`: only available in the Capacitor Android build. Feature-detect with `Capacitor.isNativePlatform()` and the plugin's presence.
 
-Messages are small JSON (a few hundred bytes per throw), with a `v` protocol version field. Types: `ping`, `device` (camera or display to host: its name), `state`, `event`, `log` (camera to host), `turn` and `cleared` (host to camera), `game` (host to display, up to some 10 kB in a long game, with player names) and `command` (display to host). Unknown messages are ignored, so an older version keeps working when a type is added. Images are never sent.
+Messages are small JSON (a few hundred bytes per throw), with a `v` protocol version field. Types: `ping`, `device` (camera or display to host: its name), `state`, `event`, `log` (camera to host), `view` (camera to host to display), `turn`, `cleared` and `controlled` (host to camera), `control` (display to host to camera), `cameras` (host to display), `game` (host to display, up to some 10 kB in a long game, with player names) and `command` (display to host). Unknown messages are ignored, so an older version keeps working when a type is added. Pictures are only sent when a display asks for them (`view`), and only between linked devices; the privacy policy says so.
 
 ### WebRTC without internet (QR handshake)
 
@@ -237,7 +254,7 @@ Messages are small JSON (a few hundred bytes per throw), with a `v` protocol ver
 
 The owner has an Android phone, but **no iPhone and no dart board**. A contributor tests the public version with an iPhone, an Android phone and an electronic board (G-40C). Every round with them takes time, so find as much as possible without:
 
-- **Something was counted wrongly:** ask for the host's log ("More" > "Share log") after the player corrected the dart. If that isn't enough, ask for a recording (video and text file) from each phone, and replay it through `findBoard` and `Detector`.
+- **Something was counted wrongly:** ask for the host's log ("Settings" > "Share log") after the player corrected the dart. If that isn't enough, ask for a recording (video and text file) from each phone, and replay it through `findBoard` and `Detector`.
 
 - **iPhone:** only friends can test, so iPhone checks are rare and batched at milestone ends. Until then, use Playwright's WebKit engine for layout and logic (it does not cover the camera, PWA install or iOS Safari quirks), and stick to well-supported APIs with feature detection. A diagnostics screen (what the device supports, with a "copy report" button) was planned and is not built. iPhone testers need the app on a public HTTPS URL (static hosting), not a LAN dev server.
 - **No board:** `vision/testing/render.ts` draws **synthetic frames**: the board with darts at known positions, seen by a known camera, with noise, lighting changes and shadows. This gives exact ground truth, so `pnpm test:vision` can measure error in mm. Real boards still show what the renderer doesn't: the holes in electronic fields, swinging and knocked darts, motion blur. A printed full-size board (paper, 451 mm) on a wall is a cheap step towards real images of a steel-tip board. Real recordings can't be committed (see "Recording"), so what they teach has to become a synthetic test.
@@ -290,7 +307,7 @@ adb -s $P reverse --remove tcp:5173; adb -s $P forward --remove tcp:9333
 
 - On this phone the generic `chrome_devtools_remote` socket accepts the forward, but HTTP requests to it hang. Use the PID-specific socket shown above, and forward it again after Chrome restarts. Chrome has the owner's own tabs open, so attach only to the tab whose URL is `http://localhost:5173/`.
 - Drive and inspect the page over **CDP** from a small Node 22 script (global `WebSocket`): `Runtime.evaluate` with `returnByValue: true` for state and console checks, `Page.captureScreenshot` for the page only, and `Input.dispatchTouchEvent` for taps inside the page. CDP input goes through Chrome, not Android's input system, so the injection block doesn't apply.
-- To open a screen directly, use the **dev-only URL parameter** `?screen=setup|play|win|clock|cricket|shanghai|highscore|history|modes|players|settings` (`src/app/devNav.ts`; `play`, `win` and the names of games start a demo game). It only works with `pnpm dev`: production builds drop it because `import.meta.env.DEV` is a compile-time `false` there. Check with `grep -l URLSearchParams dist/assets/*.js` (no match = gone). Navigate with `Page.navigate` or `am start`, and add a case to `devNav.ts` for every new screen.
+- To open a screen directly, use the **dev-only URL parameter** `?screen=setup|phone|devices|game|play|win|clock|cricket|shanghai|highscore|history|modes|players|settings` (`src/app/devNav.ts`; `play`, `win` and the names of games start a demo game). It only works with `pnpm dev`: production builds drop it because `import.meta.env.DEV` is a compile-time `false` there. Check with `grep -l URLSearchParams dist/assets/*.js` (no match = gone). Navigate with `Page.navigate` or `am start`, and add a case to `devNav.ts` for every new screen.
 - Anything outside the page needs the owner, and you must tell them exactly what to tap: "Add to Home screen", the camera permission prompt, Chrome menus, Back, turning the phone.
 - To seed state, write `localStorage` or IndexedDB with `Runtime.evaluate`, then `location.reload()`.
 - **A service worker from a `pnpm preview` run keeps controlling `localhost:5173`** and serves the old build even after you switch to `pnpm dev` on the same port. It shows up as "my change isn't there". Clear it over CDP: `navigator.serviceWorker.getRegistrations()` → `unregister()` on each, `caches.keys()` → `caches.delete()` on each, then reload.

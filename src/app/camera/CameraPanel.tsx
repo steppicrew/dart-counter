@@ -1,18 +1,23 @@
 import { clsx } from 'clsx';
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { BoardKind } from '../../board/electronic.ts';
-import { CameraFailure, FrameGrabber, keepAwake, openCamera, setZoom, watchSmall, type CameraError } from '../../camera/camera.ts';
-import { loadCalibration } from '../../storage/calibration.ts';
+import { CameraFailure, FrameGrabber, keepAwake, openCamera, setZoom, watchSmall, zoomRange, type CameraError } from '../../camera/camera.ts';
+import { loadCalibration, saveCalibration } from '../../storage/calibration.ts';
+import type { CameraControl, CameraView } from '../../protocol/control.ts';
 import type { CameraEvent, CameraState } from '../../protocol/messages.ts';
 import type { DetectorStatus } from '../../vision/detector.ts';
-import { project, viewAngleDeg, type Homography } from '../../vision/homography.ts';
+import { HANDLE_POINTS } from '../../vision/calibration.ts';
+import { fitHomography, project, viewAngleDeg, type Homography, type Point } from '../../vision/homography.ts';
 import { MissWatch, SMALL_SIDE } from '../../vision/missWatch.ts';
 import type { FromWorker, ToWorker } from '../../vision/worker.ts';
 import { MAX_RECORDING_MS, Recorder, type Recording } from './recorder.ts';
 import { RecordingFiles } from './RecordingFiles.tsx';
 import { AlignOverlay } from './AlignOverlay.tsx';
 import { BoardOutline } from './BoardOutline.tsx';
+import { settle, type Aligned } from './settle.ts';
+import { photograph } from './photograph.ts';
 import { WHOLE_PICTURE, type View } from './view.ts';
 import './CameraPanel.scss';
 
@@ -31,16 +36,20 @@ type Phase =
  * The phone's own camera as a scorer: open it, align the board, then report every
  * dart, miss and takeout through `onEvent`.
  */
-export function CameraPanel({ waiting, clears, autoStart = false, tools = true, small = false, onEvent, onState, onLog }: {
+export function CameraPanel({ waiting, clears, autoStart = false, tools = null, small = false, listen, onView, onEvent, onState, onLog }: {
   waiting: boolean;
   /** Goes up when the host counted a takeout. */
   clears: number;
-  /** Show the buttons for the camera itself. */
-  tools?: boolean;
+  /** Where to put the buttons that are rarely needed, while there is room for them. */
+  tools?: HTMLElement | null;
   /** Only a thumbnail, while something else needs the room. */
   small?: boolean;
   /** Open the camera at once; only after the user allowed it. */
   autoStart?: boolean;
+  /** Subscribes to what another device wants this camera to do. */
+  listen: (onControl: (c: CameraControl) => void) => () => void;
+  /** The answer to `look`. */
+  onView: (v: CameraView) => void;
   onEvent: (e: CameraEvent) => void;
   onState: (s: CameraState) => void;
   /** Something worth a line in the log, see `storage/diary.ts`. */
@@ -63,6 +72,13 @@ export function CameraPanel({ waiting, clears, autoStart = false, tools = true, 
   const recorderRef = useRef<Recorder | null>(null);
   const [recording, setRecording] = useState<'off' | 'on' | Recording>('off');
   const workerRef = useRef<Worker | null>(null);
+  /** The points while aligning. */
+  const handlesRef = useRef<{ handles: Point[]; kind: BoardKind } | null>(null);
+  const onHandles = useCallback((handles: Point[], kind: BoardKind) => {
+    handlesRef.current = { handles, kind };
+  }, []);
+  /** Goes up to look for the board afresh, only for one `kind` if somebody said which. */
+  const [search, setSearch] = useState<{ n: number; kind: BoardKind | null }>({ n: 0, kind: null });
   const onEventRef = useRef(onEvent);
   useEffect(() => {
     onEventRef.current = onEvent;
@@ -206,6 +222,22 @@ export function CameraPanel({ waiting, clears, autoStart = false, tools = true, 
     };
   }, []);
 
+  const homography = reading?.homography ?? watching?.homography;
+  const find = (kind: BoardKind | null = null) => {
+    handlesRef.current = null;
+    setSearch(({ n }) => ({ n: n + 1, kind }));
+    setPhase({ name: 'align' });
+  };
+  const watch = ({ handles, ...aligned }: Aligned) => {
+    const { width, height, kind } = aligned;
+    const camera = stream?.getVideoTracks()[0]?.getSettings().deviceId;
+    const zoom = stream && zoomRange(stream)?.value;
+    void saveCalibration({ width, height, handles, kind, ...(camera && { camera }), ...(typeof zoom === 'number' && { zoom }) });
+    setStatus('moving');
+    setReading(null);
+    setPhase({ name: 'watch', ...aligned });
+  };
+
   const open = async (camera?: string) => {
     if (!camera) setPhase({ name: 'opening' });
     // iPhones can't have two cameras open at once.
@@ -220,7 +252,7 @@ export function CameraPanel({ waiting, clears, autoStart = false, tools = true, 
       }
       setView(WHOLE_PICTURE);
       setStream(opened);
-      setPhase({ name: 'align' });
+      find();
     } catch (e) {
       setStream(null);
       setPhase({ name: 'off', error: e instanceof CameraFailure ? e.reason : 'failed' });
@@ -230,6 +262,41 @@ export function CameraPanel({ waiting, clears, autoStart = false, tools = true, 
     setStream(null);
     setPhase({ name: 'off' });
   };
+
+  const onControl = async (c: CameraControl) => {
+    const video = videoRef.current;
+    if (c.do === 'on') {
+      if (phase.name === 'off') await open();
+      return;
+    }
+    if (c.do === 'off') {
+      close();
+      return;
+    }
+    if (c.do === 'empty') {
+      workerRef.current?.postMessage({ type: 'reset' } satisfies ToWorker);
+      return;
+    }
+    if (!stream || !video?.videoWidth) return;
+    if (c.do === 'look') {
+      const now = homography && watching ? { handles: HANDLE_POINTS.map((p) => project(homography, p.x, p.y)), kind: watching.kind } : handlesRef.current;
+      const image = now && photograph(video);
+      if (image) onView({ ...now, width: video.videoWidth, height: video.videoHeight, zoom: zoomRange(stream), image });
+    } else if (c.do === 'find') find(c.kind);
+    else if (c.do === 'zoom') {
+      await setZoom(stream, c.value);
+      find(watching?.kind);
+    } else {
+      const image = new FrameGrabber().grab(video);
+      const placed = fitHomography(HANDLE_POINTS, c.handles);
+      if (image && placed) watch(settle(image, placed, c.kind) ?? { homography: placed, handles: c.handles, kind: c.kind, width: image.width, height: image.height });
+    }
+  };
+  const onControlRef = useRef(onControl);
+  useEffect(() => {
+    onControlRef.current = onControl;
+  });
+  useEffect(() => listen((c) => void onControlRef.current(c)), [listen]);
 
   const stopRecording = async () => {
     const recorder = recorderRef.current;
@@ -269,7 +336,6 @@ export function CameraPanel({ waiting, clears, autoStart = false, tools = true, 
     void open();
   });
 
-  const homography = reading?.homography ?? watching?.homography;
   // While watching, the board fills the panel; what is around it doesn't matter.
   const shown = phase.name === 'align' ? view : watching && homography ? boardView(homography, watching, stage) : WHOLE_PICTURE;
   const zoomed = {
@@ -306,7 +372,9 @@ export function CameraPanel({ waiting, clears, autoStart = false, tools = true, 
           {phase.name === 'align' && stream && (
             <AlignOverlay
               // A different camera is a different picture: start over.
-              key={stream.id}
+              key={`${stream.id} ${search.n}`}
+              only={search.kind}
+              onHandles={onHandles}
               stream={stream}
               videoRef={videoRef}
               bar={bar}
@@ -315,11 +383,7 @@ export function CameraPanel({ waiting, clears, autoStart = false, tools = true, 
               onView={setView}
               onCamera={(id) => void open(id)}
               onCancel={close}
-              onDone={(result) => {
-                setStatus('moving');
-                setReading(null);
-                setPhase({ name: 'watch', ...result });
-              }}
+              onDone={watch}
             />
           )}
         </div>
@@ -331,28 +395,26 @@ export function CameraPanel({ waiting, clears, autoStart = false, tools = true, 
           <p className={`camera-status is-${message}`} role={message === 'noBoard' ? 'alert' : 'status'}>
             {t(`camera.status.${message}`)}
           </p>
-          {tools && reading && (
-            <p className="camera-reading">
-              {t('camera.reading', { motion: (reading.motion * 100).toFixed(1), area: (reading.changedMm2 / 100).toFixed(1) })}
-            </p>
-          )}
           <div className="camera-buttons">
             {status === 'blocked' && (
               <button type="button" onClick={() => workerRef.current?.postMessage({ type: 'reset' } satisfies ToWorker)}>
                 {t('camera.boardEmpty')}
               </button>
             )}
-            {tools && (
-              <>
-                <button type="button" onClick={() => { setPhase({ name: 'align' }); }}>
-                  {t('camera.realign')}
-                </button>
-                <button type="button" onClick={close}>
-                  {t('camera.stop')}
-                </button>
-              </>
+            {/* Always in reach, so that a recording isn't forgotten. */}
+            {recording === 'on' && (
+              <button type="button" className="is-recording" onClick={() => void stopRecording()}>{t('camera.stopRecording')}</button>
             )}
-            {tools && recording === 'off' && Recorder.supported && stream && (
+            {recordingFiles}
+          </div>
+        </div>
+      )}
+      {watching && tools && createPortal(
+        <>
+          <div className="camera-buttons">
+            <button type="button" onClick={() => { find(); }}>{t('camera.realign')}</button>
+            <button type="button" onClick={close}>{t('camera.stop')}</button>
+            {recording === 'off' && Recorder.supported && stream && (
               <button type="button" onClick={() => {
                 try {
                   recorderRef.current = new Recorder(stream, watching);
@@ -364,13 +426,14 @@ export function CameraPanel({ waiting, clears, autoStart = false, tools = true, 
                 {t('camera.record')}
               </button>
             )}
-            {/* Always in reach, so that a recording isn't forgotten. */}
-            {recording === 'on' && (
-              <button type="button" className="is-recording" onClick={() => void stopRecording()}>{t('camera.stopRecording')}</button>
-            )}
-            {recordingFiles}
           </div>
-        </div>
+          {reading && (
+            <p className="camera-reading">
+              {t('camera.reading', { motion: (reading.motion * 100).toFixed(1), area: (reading.changedMm2 / 100).toFixed(1) })}
+            </p>
+          )}
+        </>,
+        tools,
       )}
     </section>
   );

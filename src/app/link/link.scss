@@ -38,6 +38,15 @@
   }
 }
 
+.display-lost {
+  display: grid;
+  gap: vars.$space;
+  padding: vars.$space * 2;
+  border: 2px solid vars.$color-danger;
+  border-radius: vars.$space;
+  font-size: 1.125rem;
+}
+
 .qr,
 .qr-video {
   align-self: center;

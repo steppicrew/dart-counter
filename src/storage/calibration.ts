@@ -4,6 +4,7 @@ import { get, set } from 'idb-keyval';
 import type { BoardKind } from '../board/electronic.ts';
 import { HANDLE_POINTS } from '../vision/calibration.ts';
 import type { Point } from '../vision/homography.ts';
+import { storageKey } from './name.ts';
 
 export interface SavedCalibration {
   width: number;
@@ -15,7 +16,7 @@ export interface SavedCalibration {
   zoom?: number;
 }
 
-const KEY = 'doublecheck.calibration';
+const KEY = storageKey('calibration');
 
 export async function loadCalibration(): Promise<SavedCalibration | null> {
   try {

@@ -7,6 +7,7 @@ import { usePlayerName } from './usePlayerName.ts';
 export function NextPlayers() {
   const { t } = useTranslation();
   const players = useGameStore((s) => s.setup.players);
+  const setSetup = useGameStore((s) => s.setSetup);
   const nameOf = usePlayerName();
   return (
     <details className="setup-details next-players">
@@ -17,7 +18,7 @@ export function NextPlayers() {
         </span>
         <span className="setup-details-change">{t('setup.change')}</span>
       </summary>
-      <PlayerPicker />
+      <PlayerPicker players={players} onChange={(next) => { setSetup({ players: next }); }} />
     </details>
   );
 }

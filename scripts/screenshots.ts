@@ -102,7 +102,7 @@ const showPicture = (page: Page, picture: string) =>
 // --- the app ---------------------------------------------------------------------------------
 
 /** Opens the app in the given language, with a running game if there are darts. A smaller `scale` shows more of a long screen. */
-async function openApp(browser: Browser, language: Language, darts: ThrownDart[] | null, { picture, scale = 2.4 }: { picture?: string; scale?: number } = {}): Promise<Page> {
+async function openApp(browser: Browser, language: Language, darts: ThrownDart[] | null, { picture, mode = 'simple', scale = 2.4 }: { picture?: string; mode?: 'simple' | 'master'; scale?: number } = {}): Promise<Page> {
   const context = await browser.newContext({
     viewport: { width: WIDTH / scale, height: HEIGHT / scale },
     deviceScaleFactor: scale,
@@ -116,7 +116,7 @@ async function openApp(browser: Browser, language: Language, darts: ThrownDart[]
   if (picture) await fakeCamera(page, picture);
   await page.goto(URL);
   await page.waitForSelector('main');
-  const setup = { players: PLAYERS, startScore: 501, inRule: 'straight', outRule: 'double' };
+  const setup = { players: PLAYERS, startScore: 501, inRule: 'straight', outRule: 'double', mode };
   await page.evaluate(async (value) => {
     // Where idb-keyval keeps its values; the app has opened it already.
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -146,10 +146,7 @@ const [empty = '', one = '', two = ''] = pictures;
 const APP_SCENES: Record<string, (browser: Browser, language: Language) => Promise<Page>> = {
   '02-live': async (browser, language) => {
     const { t } = language;
-    const page = await openApp(browser, language, EARLY, { picture: empty });
-    await button(page, t.camera.start).click();
-    await page.getByText(t.camera.align.found).waitFor();
-    await button(page, t.camera.align.done).click();
+    const page = await openApp(browser, language, EARLY, { picture: empty, mode: 'master' });
     const ready = () => page.getByText(t.camera.status.ready).waitFor();
     await ready();
     await showPicture(page, one);
@@ -161,7 +158,9 @@ const APP_SCENES: Record<string, (browser: Browser, language: Language) => Promi
   },
   '03-by-hand': (browser, language) => openApp(browser, language, LATE, { scale: 2 }),
   '04-pair': async (browser, language) => {
-    const page = await openApp(browser, language, EARLY, { picture: empty });
+    const page = await openApp(browser, language, EARLY, { picture: empty, mode: 'master' });
+    await page.getByText(language.t.camera.status.ready).waitFor();
+    await button(page, language.t.play.settings).click();
     await button(page, language.t.link.add).click();
     await button(page, language.t.link.next).click();
     await page.getByLabel(language.t.link.qr).waitFor();

@@ -8,6 +8,8 @@ import { env } from './scripts/env.ts';
 // LAN get a secure context for the camera. The owner's Android phone uses
 // `adb reverse` + http://localhost instead and needs no certificate.
 //
+// Mode "next" builds the test version, see .github/workflows/pages.yml.
+//
 // Modes "android" and "android-debug" build the web part of the Android app (`pnpm android:*`)
 // into dist-android/. "android-debug" also has the screen shortcuts of src/app/devNav.ts.
 export default defineConfig(({ mode }) => ({
@@ -22,8 +24,9 @@ export default defineConfig(({ mode }) => ({
       registerType: 'prompt',
       includeAssets: ['icon.svg', 'favicon-32x32.png', 'apple-touch-icon-180x180.png'],
       manifest: {
-        name: 'Doublecheck',
-        short_name: 'Doublecheck',
+        // The test version can be installed next to the real one.
+        name: mode === 'next' ? 'Doublecheck Next' : 'Doublecheck',
+        short_name: mode === 'next' ? 'DC Next' : 'Doublecheck',
         description: 'Scores steel-tip darts with phone cameras. Works offline.',
         theme_color: '#111418',
         background_color: '#111418',

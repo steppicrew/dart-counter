@@ -3,13 +3,14 @@ import { initReactI18next } from 'react-i18next';
 import { de } from './de.ts';
 import { en } from './en.ts';
 import { DEFAULT_LANGUAGE, LANGUAGES, pickLanguage, type Language } from './languages.ts';
+import { storageKey } from '../storage/name.ts';
 
 /** Brand name, identical in every language. */
-export const APP_NAME = 'Doublecheck';
+export const APP_NAME = import.meta.env.MODE === 'next' ? 'Doublecheck Next' : 'Doublecheck';
 
 // localStorage rather than IndexedDB: the language must be known synchronously
 // before the first render, or the app flashes in the wrong language.
-const STORAGE_KEY = 'doublecheck.language';
+const STORAGE_KEY = storageKey('language');
 
 function readStored(): string | null {
   try {

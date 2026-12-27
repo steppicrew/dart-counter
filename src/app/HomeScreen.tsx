@@ -8,13 +8,13 @@ import { SettingsScreen } from './SettingsScreen.tsx';
 import { SetupScreen } from './SetupScreen.tsx';
 import './HomeScreen.scss';
 
-/** Everything outside a game: one screen per tile of the bar at the bottom. */
-export function HomeScreen({ onJoin }: { onJoin: () => void }) {
+/** The next game and all around it, the last step of the wizard: one screen per tile of the bar at the bottom. */
+export function HomeScreen({ onRole }: { onRole: () => void }) {
   const tab = useHomeStore((s) => s.tab);
   useLayoutEffect(() => { window.scrollTo(0, 0); }, [tab]);
   return (
     <>
-      {tab === 'play' && <SetupScreen onJoin={onJoin} />}
+      {tab === 'play' && <SetupScreen onRole={onRole} />}
       {tab === 'modes' && <ModesScreen />}
       {tab === 'history' && <HistoryScreen />}
       {tab === 'players' && <PlayersScreen />}

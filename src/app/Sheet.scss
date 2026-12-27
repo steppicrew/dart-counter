@@ -1,0 +1,63 @@
+@use 'vars' as vars;
+
+.sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.sheet-behind {
+  position: absolute;
+  inset: 0;
+  border: none;
+  border-radius: 0;
+  background: rgb(0 0 0 / 60%);
+}
+
+.sheet-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: vars.$space * 1.5;
+  box-sizing: border-box;
+  width: min(100%, 40rem);
+  max-height: 85dvh;
+  margin: 0 auto;
+  padding: vars.$space * 2;
+  padding-bottom: calc(env(safe-area-inset-bottom) + #{vars.$space * 2});
+  overflow: auto;
+  border-radius: vars.$space * 2 vars.$space * 2 0 0;
+  background: vars.$color-bg;
+
+  > * {
+    flex: none;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  h2,
+  p {
+    margin: 0;
+  }
+
+  .danger {
+    border-color: vars.$color-danger;
+    color: vars.$color-danger;
+  }
+}
+
+.sheet-tools {
+  display: grid;
+  gap: vars.$space;
+
+  &:empty {
+    display: none;
+  }
+}

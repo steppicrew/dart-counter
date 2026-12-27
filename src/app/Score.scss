@@ -142,3 +142,45 @@
   color: vars.$color-text-muted;
   font-size: 0.875rem;
 }
+
+// Over the camera's picture: large enough to read from the oche.
+.current-player {
+  display: flex;
+  gap: vars.$space;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0;
+  padding: 0 vars.$space;
+  border-radius: vars.$space;
+  background: vars.$color-glass;
+  font-size: 1.5rem;
+
+  .scoreboard-remaining {
+    font-size: 3rem;
+    line-height: 1.1;
+  }
+}
+
+.scoreboard.is-compact {
+  display: grid;
+  // Up to four in a row.
+  grid-template-columns: repeat(auto-fit, minmax(max(22%, 76px), 1fr));
+
+  .scoreboard-row {
+    flex-direction: column;
+    gap: 0;
+    align-items: stretch;
+    text-align: center;
+  }
+
+  .scoreboard-avg,
+  .marks {
+    display: none;
+  }
+
+  .scoreboard-remaining {
+    font-size: 1.5rem;
+    line-height: 1.15;
+    text-align: center;
+  }
+}

@@ -5,7 +5,7 @@ import { useGameStore } from './gameStore.ts';
 import { NextPlayers } from './NextPlayers.tsx';
 import { startGame } from './startGame.ts';
 import { usePlayerName } from './usePlayerName.ts';
-import './SetupScreen.scss';
+import './setup.scss';
 
 /** The games besides X01. A tap on one shows its rules and the button to start it. */
 export function ModesScreen() {

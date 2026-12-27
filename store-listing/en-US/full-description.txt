@@ -12,18 +12,18 @@ X01 THE WAY YOU PLAY IT
 • 301, 501 or 701 for up to 8 players
 • Straight or double in; double, straight or master out
 • Suggests how to finish, shows three-dart averages
-• Connect a tablet as a big scoreboard
+• A tablet as controller: big score, corrections and all cameras in one place
 
 WORKS IN THE CELLAR
 • No internet needed to play: the phones talk to each other directly over your Wi-Fi or a hotspot
 • iPhones can join as extra cameras through the web version
 
 PRIVATE BY DESIGN
-• Pictures are evaluated on your phone and never leave it
+• Pictures are evaluated on the phone itself and go nowhere but to your own connected devices
 • No account, no ads, no tracking
 
 FREE AND SUBSCRIPTION
-• Always free: scoring by tapping the board, and using a phone as an extra camera or scoreboard
+• Always free: scoring by tapping the board, and using a phone as an extra camera or second screen
 • Automatic scoring needs a subscription, monthly or yearly, with a free trial. Only the phone that keeps the score needs it
 • It renews automatically until you cancel in Google Play. If you cancel during the trial, you pay nothing
 

@@ -18,7 +18,7 @@ export function BoardOutline({ homography, width, height, children, ...svg }: {
   const rings = RINGS.map((r) => `M${Array.from({ length: 72 }, (_, i) => at(r, i * 5)).join('L')}Z`);
   const wires = SEGMENTS.map((_, i) => `M${at(RADII.outerBull, i * 18 + 9)}L${at(RADII.doubleOuter, i * 18 + 9)}`);
   return (
-    <svg {...svg} className="board-outline" viewBox={`0 0 ${width} ${height}`}>
+    <svg {...svg} className="board-outline" viewBox={svg.viewBox ?? `0 0 ${width} ${height}`}>
       {homography && <path d={[...rings, ...wires].join('')} />}
       {children}
     </svg>

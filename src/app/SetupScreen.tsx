@@ -5,14 +5,14 @@ import { useGameStore } from './gameStore.ts';
 import { NextPlayers } from './NextPlayers.tsx';
 import { startGame } from './startGame.ts';
 import { usePlayerName } from './usePlayerName.ts';
-import './SetupScreen.scss';
+import './setup.scss';
 
 const START_SCORES = [301, 501, 701] as const;
 const IN_RULES: InRule[] = ['straight', 'double'];
 const OUT_RULES: OutRule[] = ['double', 'straight', 'master'];
 
 /** The start screen: X01, the game most people play, ready to begin. */
-export function SetupScreen({ onJoin }: { onJoin: () => void }) {
+export function SetupScreen({ onRole }: { onRole: () => void }) {
   const { t } = useTranslation();
   const setup = useGameStore((s) => s.setup);
   const setSetup = useGameStore((s) => s.setSetup);
@@ -64,8 +64,8 @@ export function SetupScreen({ onJoin }: { onJoin: () => void }) {
       <button type="button" className="primary setup-start" onClick={() => { startGame('x01', nameOf); }}>
         {t('setup.start')}
       </button>
-      <button type="button" className="setup-join" onClick={onJoin}>
-        {t('setup.join')}
+      <button type="button" className="setup-role" onClick={onRole}>
+        {t('setup.role', { role: t(`wizard.${setup.mode ?? 'simple'}.title`) })}
       </button>
     </main>
   );

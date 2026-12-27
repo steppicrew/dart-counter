@@ -1,23 +1,20 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { hasName, toggleName } from '../game/history.ts';
-import { useGameStore } from './gameStore.ts';
 import { useHistoryStore } from './historyStore.ts';
 import { usePlayerName } from './usePlayerName.ts';
 
 const MAX_PLAYERS = 8;
 
 /** Everybody who was ever entered, with a tick for those who play the next game. They throw in the order they were ticked. */
-export function PlayerPicker({ canForget = false }: { canForget?: boolean }) {
+export function PlayerPicker({ players, onChange: setPlayers, canForget = false }: { players: string[]; onChange: (players: string[]) => void; canForget?: boolean }) {
   const { t } = useTranslation();
-  const players = useGameStore((s) => s.setup.players);
   const saved = useHistoryStore((s) => s.players);
   const { savePlayers, forgetPlayer } = useHistoryStore.getState();
   const nameOf = usePlayerName();
   const [typed, setTyped] = useState('');
   const [editing, setEditing] = useState(false);
 
-  const setPlayers = (next: string[]) => { useGameStore.getState().setSetup({ players: next }); };
   const toggle = (name: string) => { setPlayers(toggleName(players, name, MAX_PLAYERS)); };
   const full = players.length >= MAX_PLAYERS && players.every((p) => p.trim());
   // Typed into an older version, and never saved because no game was started.
@@ -80,6 +77,7 @@ export function PlayerPicker({ canForget = false }: { canForget?: boolean }) {
       >
         <input
           value={typed}
+          maxLength={40}
           placeholder={t('setup.newPlayer')}
           aria-label={t('setup.newPlayer')}
           enterKeyHint="done"

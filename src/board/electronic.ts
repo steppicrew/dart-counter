@@ -32,16 +32,23 @@ const NAMES = ['innerBull', 'outerBull', 'trebleInner', 'trebleOuter', 'doubleIn
 export function toStandard(kind: BoardKind, x: number, y: number, radii: BoardRadii = kind === 'steel' ? RADII : ELECTRONIC_RADII): { x: number; y: number } {
   const r = Math.hypot(x, y);
   if (r === 0) return { x, y };
-  const k = standardRadius(r, radii) / r;
+  const k = stretch(r, radii, RADII) / r;
   return { x: x * k, y: y * k };
 }
 
-function standardRadius(r: number, radii: BoardRadii): number {
+/** The opposite: where a position on the standard board is on `kind`. */
+export function fromStandard(kind: BoardKind, x: number, y: number): { x: number; y: number } {
+  const r = Math.hypot(x, y);
+  if (kind === 'steel' || r === 0) return { x, y };
+  const k = stretch(r, RADII, ELECTRONIC_RADII) / r;
+  return { x: x * k, y: y * k };
+}
+
+function stretch(r: number, before: BoardRadii, after: BoardRadii): number {
   let [from, to] = [0, 0];
   for (const name of NAMES) {
-    const [own, standard] = [radii[name], RADII[name]];
-    if (r < own) return to + ((r - from) / (own - from)) * (standard - to);
-    [from, to] = [own, standard];
+    if (r < before[name]) return to + ((r - from) / (before[name] - from)) * (after[name] - to);
+    [from, to] = [before[name], after[name]];
   }
   return to + r - from;
 }

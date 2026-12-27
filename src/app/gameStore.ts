@@ -7,6 +7,7 @@ import { DARTS_PER_TURN, type Dart, type InRule, type OutRule, type ThrownDart }
 import { note } from '../storage/diary.ts';
 import { idbStorage } from '../storage/kv.ts';
 import { useHistoryStore } from './historyStore.ts';
+import { storageKey } from '../storage/name.ts';
 
 export interface SetupDraft {
   game: 'x01' | MiniGame;
@@ -15,7 +16,16 @@ export interface SetupDraft {
   startScore: number;
   inRule: InRule;
   outRule: OutRule;
+  /** How this device was used last, see WizardScreen. Missing before the first time. */
+  mode?: PlayMode;
 }
+
+/**
+ * The roles that keep a game. `simple`: no cameras, darts are entered by hand. `controller`: collects
+ * what the cameras send and looks after them, but doesn't film. `master`: a camera that does the
+ * collecting itself, because there is no controller. A plain camera only sends, see JoinScreen.
+ */
+export type PlayMode = 'simple' | 'controller' | 'master';
 
 interface Persisted {
   config: GameConfig | null;
@@ -139,7 +149,7 @@ export const useGameStore = create<GameStore>()(
       };
     },
     {
-      name: 'doublecheck.game',
+      name: storageKey('game'),
       version: 1,
       storage: createJSONStorage(() => idbStorage),
       partialize: ({ config, darts, setup, startedAt }): Persisted => ({ config, darts, setup, startedAt }),

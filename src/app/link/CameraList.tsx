@@ -10,8 +10,8 @@ import { Paywall } from '../subscription/Paywall.tsx';
 import { PairDialog } from './PairDialog.tsx';
 import './link.scss';
 
-/** The cameras and displays linked to this phone, and the way to add another. */
-export function CameraList() {
+/** The cameras and second screens linked to this phone, and the way to add another. `screens`: also screens. */
+export function CameraList({ screens = true }: { screens?: boolean }) {
   const { t } = useTranslation();
   const { ownName, cameras, displays } = useHostStore(useShallow((s) => ({ ownName: s.ownName, cameras: s.cameras, displays: s.displays })));
   const names = namesOf({ ownName, cameras, displays }, t('link.unnamed'));
@@ -49,7 +49,7 @@ export function CameraList() {
         </div>
       ))}
       <button type="button" onClick={() => { setPairing('camera'); }}>{t('link.add')}</button>
-      <button type="button" onClick={() => { setPairing('display'); }}>{t('link.addDisplay')}</button>
+      {screens && <button type="button" onClick={() => { setPairing('display'); }}>{t('link.addDisplay')}</button>}
       {/* On top of the page: beside the live picture, the buttons after it would lie over the dialog. */}
       {pairing && createPortal(
         // A camera needs the subscription on this phone, the one that keeps score. A display is free.

@@ -1,8 +1,10 @@
 import { create } from 'zustand';
 import { Fusion, type FusionEvent } from '../../fusion/fusion.ts';
 import { note } from '../../storage/diary.ts';
+import i18n from '../../i18n/i18n.ts';
 import { readDeviceName, saveDeviceName, uniqueNames } from '../../storage/device.ts';
-import type { CameraEvent, CameraState, Command, ProtocolMessage, Role, SharedCamera, SharedGame } from '../../protocol/messages.ts';
+import { splitView, ViewJoiner, type CameraControl, type CameraView } from '../../protocol/control.ts';
+import type { CameraEvent, CameraState, CameraStatus, Command, ProtocolMessage, Role, SharedCamera, SharedGame } from '../../protocol/messages.ts';
 import { Peer } from '../../transport/peer.ts';
 import type { Networks, Signal } from '../../transport/signal.ts';
 
@@ -34,9 +36,15 @@ interface HostStore {
   ownState: CameraState;
   /** How often the darts were taken out, for the host's own camera. */
   clears: number;
+  /** This device is a controller, not a camera itself. */
+  controller: boolean;
+  /** The host's own camera can be controlled from a display. */
+  ownReady: boolean;
+  /** The last picture of each linked camera, by its number, once somebody here looked. */
+  views: Record<number, CameraView>;
 }
 
-export const useHostStore = create<HostStore>()(() => ({ ownName: readDeviceName(), cameras: [], displays: [], ownState: 'off', clears: 0 }));
+export const useHostStore = create<HostStore>()(() => ({ ownName: readDeviceName(), cameras: [], displays: [], ownState: 'off', clears: 0, controller: false, ownReady: false, views: {} }));
 
 /** Names to show, each different: this phone's first, then those of all linked devices. */
 export function namesOf({ ownName, cameras, displays }: Pick<HostStore, 'ownName' | 'cameras' | 'displays'>, unnamed: string): Record<string, string> {
@@ -107,6 +115,61 @@ export function showOnDisplays(game: SharedGame | null): void {
   for (const { id } of useHostStore.getState().displays) peers.get(id)?.send({ v: 1, type: 'game', game });
 }
 
+// --- looking after the cameras ---
+
+/** A controller or a second screen shows everything, so nobody has to look at the cameras' own screens. */
+export const isControlled = ({ controller, displays }: HostStore): boolean => controller || displays.some((d) => d.alive);
+
+/** The cameras that can be looked after, here and on the displays; 0 is the host's own. */
+export function cameraStatus(state: Pick<HostStore, 'ownName' | 'cameras' | 'displays' | 'ownReady' | 'ownState'>): CameraStatus[] {
+  const names = namesOf(state, i18n.t('link.unnamed'));
+  return [
+    ...(state.ownReady ? [{ n: 0, name: names[OWN_CAMERA] ?? '', state: state.ownState }] : []),
+    ...state.cameras.map((c) => ({ n: c.n, name: names[c.id] ?? '', state: c.alive ? c.state : ('lost' as const) })),
+  ];
+}
+
+let told = '[]';
+useHostStore.subscribe((s, before) => {
+  const on = isControlled(s);
+  if (on !== isControlled(before)) for (const { id } of s.cameras) peers.get(id)?.send({ v: 1, type: 'controlled', on });
+  const cameras = cameraStatus(s);
+  const text = JSON.stringify(cameras);
+  if (text === told) return;
+  told = text;
+  for (const { id } of s.displays) peers.get(id)?.send({ v: 1, type: 'cameras', cameras });
+});
+
+let ownControl: ((c: CameraControl) => void) | null = null;
+/** Displays that wait for a picture of a camera, by its number. */
+const lookers = new Map<number, Set<string>>();
+let viewId = 0;
+
+/** The host's own camera panel, for as long as it is there. */
+export function listenToControl(onControl: (c: CameraControl) => void): () => void {
+  ownControl = onControl;
+  useHostStore.setState({ ownReady: true });
+  return () => {
+    ownControl = null;
+    useHostStore.setState({ ownReady: false });
+  };
+}
+
+export function controlCamera(n: number, control: CameraControl): void {
+  if (control.do !== 'look') note('host', 'control', { camera: n, do: control.do });
+  if (n === 0) ownControl?.(control);
+  else peers.get(`camera-${n}`)?.send({ v: 1, type: 'control', camera: n, control });
+}
+
+/** Passes a picture on to the displays that asked for it. */
+export function showView(n: number, view: CameraView): void {
+  for (const id of lookers.get(n) ?? []) {
+    for (const part of splitView(view, ++viewId)) peers.get(id)?.send({ v: 1, type: 'view', camera: n, ...part });
+  }
+  lookers.delete(n);
+  if (n !== 0) useHostStore.setState((s) => ({ views: { ...s.views, [n]: view } }));
+}
+
 const canSee = (state: CameraState) => state === 'ready' || state === 'moving';
 
 function setState(id: string, alive: boolean, state: CameraState): void {
@@ -159,6 +222,7 @@ export async function invite(role: Role, onConnected: () => void): Promise<strin
   cancelInvite();
   const n = ++count[role];
   const id = `${role}-${n}`;
+  const joiner = new ViewJoiner();
   const { peer, code } = await Peer.invite({
     onMessage: (msg: ProtocolMessage) => {
       if (msg.type === 'device') {
@@ -166,8 +230,13 @@ export async function invite(role: Role, onConnected: () => void): Promise<strin
         return;
       }
       if (role === 'display') {
+        if (msg.type === 'control') {
+          if (msg.control.do === 'look') lookers.set(msg.camera, (lookers.get(msg.camera) ?? new Set()).add(id));
+          controlCamera(msg.camera, msg.control);
+        }
         if (msg.type !== 'command') return;
-        note(id, 'command', { n: msg.n, ...msg.command });
+        // Without the names of a new game's players: the log is meant to be passed on.
+        note(id, 'command', { n: msg.n, ...(msg.command.do === 'start' ? { do: 'start' } : msg.command) });
         commander?.(msg.command, msg.n);
         return;
       }
@@ -177,6 +246,9 @@ export async function invite(role: Role, onConnected: () => void): Promise<strin
       } else if (msg.type === 'event') {
         note(id, 'report', msg.event);
         emit(fusion.report(id, msg.event, performance.now()));
+      } else if (msg.type === 'view') {
+        const view = joiner.add(msg);
+        if (view) showView(n, view);
       } else if (msg.type === 'log') note(id, msg.what, msg.data);
     },
     onTrace: (what, data) => {
@@ -194,7 +266,14 @@ export async function invite(role: Role, onConnected: () => void): Promise<strin
       } else if (role === 'display') {
         useHostStore.setState((s) => ({ displays: s.displays.map((d) => (d.id === id ? { ...d, alive } : d)) }));
       } else update(id, { alive });
-      if (alive) peer.send(role === 'display' ? { v: 1, type: 'game', game: shown } : { v: 1, type: 'turn', waiting });
+      if (!alive) return;
+      if (role === 'display') {
+        peer.send({ v: 1, type: 'game', game: shown });
+        peer.send({ v: 1, type: 'cameras', cameras: cameraStatus(useHostStore.getState()) });
+      } else {
+        peer.send({ v: 1, type: 'turn', waiting });
+        peer.send({ v: 1, type: 'controlled', on: isControlled(useHostStore.getState()) });
+      }
     },
   });
   pending = peer;

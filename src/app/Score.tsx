@@ -7,11 +7,22 @@ import { correctableTurn, DARTS_PER_TURN, threeDartAverage, type Dart, type Thro
 import { formatAverage, formatDart, formatTarget } from './format.ts';
 import './Score.scss';
 
-// What the main phone and a display show alike.
+// What all devices with a score show alike.
 
-export function Scoreboard({ game }: { game: GameState }) {
+/** Who is throwing, and how they stand: large, over the camera's picture. */
+export function CurrentPlayer({ game }: { game: GameState }) {
   return (
-    <ol className="scoreboard" style={{ '--players': game.players.length } as CSSProperties}>
+    <p className="current-player">
+      <span className="scoreboard-name">{game.players[game.current]?.name}</span>
+      <Standing game={game} player={game.current} />
+    </p>
+  );
+}
+
+/** All players: a list, or `compact` side by side at the bottom of the camera's picture. */
+export function Scoreboard({ game, compact = false }: { game: GameState; compact?: boolean }) {
+  return (
+    <ol className={clsx('scoreboard', compact && 'is-compact')} style={{ '--players': game.players.length } as CSSProperties}>
       {game.players.map((p, i) => {
         const isCurrent = i === game.current && game.winner === null;
         return (

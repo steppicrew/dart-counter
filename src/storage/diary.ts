@@ -3,8 +3,9 @@
 // on the phone until the user shares it.
 
 import { get, set } from 'idb-keyval';
+import { storageKey } from './name.ts';
 
-const KEY = 'doublecheck.diary';
+const KEY = storageKey('diary');
 /** A long evening. Older lines are dropped. */
 const MAX_LINES = 3000;
 const SAVE_AFTER_MS = 5000;

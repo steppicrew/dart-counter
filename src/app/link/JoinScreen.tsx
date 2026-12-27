@@ -4,14 +4,18 @@ import { useTranslation } from 'react-i18next';
 import { keepAwake } from '../../camera/camera.ts';
 import { deviceId, readDeviceName, saveDeviceName } from '../../storage/device.ts';
 import { compact, note } from '../../storage/diary.ts';
-import type { CameraState, Role, SharedGame } from '../../protocol/messages.ts';
+import { splitView, ViewJoiner, type CameraControl, type CameraView } from '../../protocol/control.ts';
+import type { CameraState, CameraStatus, Role, SharedGame } from '../../protocol/messages.ts';
 import { Peer } from '../../transport/peer.ts';
 import type { Signal } from '../../transport/signal.ts';
 import { CameraPanel } from '../camera/CameraPanel.tsx';
+import { EndButton } from '../EndButton.tsx';
+import { DarkScreen } from '../DarkScreen.tsx';
 import { DisplayScreen } from './DisplayScreen.tsx';
 import { DeviceName } from './DeviceName.tsx';
 import { QrCode } from './QrCode.tsx';
 import { QrScanner } from './QrScanner.tsx';
+import { Sheet } from '../Sheet.tsx';
 import { ShareLog } from '../ShareLog.tsx';
 import { useCameraStream } from './useCameraStream.ts';
 import './link.scss';
@@ -19,7 +23,7 @@ import './link.scss';
 type Step = 'start' | 'scan' | 'answer' | 'linked' | 'failed';
 
 /**
- * This device as a camera or a display for the phone that keeps score.
+ * This device as a camera or a second screen ("display") for the controller or master camera.
  * `offer` and `invitedAs` are set when it was opened by the host's QR code.
  */
 export function JoinScreen({ offer, invitedAs, onLeave }: { offer: Signal | null; invitedAs: Role | null; onLeave: () => void }) {
@@ -36,8 +40,17 @@ export function JoinScreen({ offer, invitedAs, onLeave }: { offer: Signal | null
   const [clears, setClears] = useState(0);
   /** The camera is running: its picture fills the screen. */
   const [live, setLive] = useState(false);
-  const [more, setMore] = useState(false);
   const [name, setName] = useState(readDeviceName);
+  /** The camera sees the board and somebody else looks after it: the screen may go dark. */
+  const [controlled, setControlled] = useState(false);
+  const [blind, setBlind] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const [tools, setTools] = useState<HTMLElement | null>(null);
+  /** For a display: the cameras it can look after, and what they saw last. */
+  const [cameras, setCameras] = useState<CameraStatus[]>([]);
+  const [views, setViews] = useState<Record<number, CameraView>>({});
+  const controlRef = useRef<((c: CameraControl) => void) | null>(null);
+  const viewId = useRef(0);
   const peerRef = useRef<Peer | null>(null);
   const stateRef = useRef<CameraState>('off');
   const joining = useRef(false);
@@ -54,13 +67,24 @@ export function JoinScreen({ offer, invitedAs, onLeave }: { offer: Signal | null
     if (joining.current || signal.kind !== 'offer') return;
     joining.current = true;
     setRole(as);
+    const joiners = new Map<number, ViewJoiner>();
     try {
       peerRef.current?.close();
       const { peer, code: answer } = await Peer.join(signal, {
         onMessage: (msg) => {
           if (msg.type === 'turn') setWaiting(msg.waiting);
+          else if (msg.type === 'controlled') setControlled(msg.on);
           else if (msg.type === 'cleared') setClears((n) => n + 1);
           else if (msg.type === 'game') setGame(msg.game);
+          else if (msg.type === 'control') controlRef.current?.(msg.control);
+          else if (msg.type === 'cameras') setCameras(msg.cameras);
+          else if (msg.type === 'view') {
+            const { camera } = msg;
+            const joiner = joiners.get(camera) ?? new ViewJoiner();
+            joiners.set(camera, joiner);
+            const view = joiner.add(msg);
+            if (view) setViews((all) => ({ ...all, [camera]: view }));
+          }
         },
         onTrace: (what, data) => {
           note('own', what, data);
@@ -101,6 +125,7 @@ export function JoinScreen({ offer, invitedAs, onLeave }: { offer: Signal | null
   }, []);
   const onState = useCallback((state: CameraState) => {
     note('own', 'state', { state });
+    setBlind(state === 'noBoard');
     setLive(state !== 'off' && state !== 'align');
     stateRef.current = state;
     peerRef.current?.send({ v: 1, type: 'state', state });
@@ -111,12 +136,23 @@ export function JoinScreen({ offer, invitedAs, onLeave }: { offer: Signal | null
     setName(now);
     peerRef.current?.send({ v: 1, type: 'device', id: deviceId(), name: now });
   };
+  const listen = useCallback((onControl: (c: CameraControl) => void) => {
+    controlRef.current = onControl;
+    return () => { controlRef.current = null; };
+  }, []);
+  const onView = useCallback((view: CameraView) => {
+    // The host knows which camera this is.
+    for (const part of splitView(view, ++viewId.current)) peerRef.current?.send({ v: 1, type: 'view', camera: 0, ...part });
+  }, []);
 
   const display = role === 'display';
   if (display && step === 'linked') {
     return (
       <DisplayScreen
         shared={game}
+        cameras={cameras}
+        views={views}
+        onControl={(camera, control) => peerRef.current?.send({ v: 1, type: 'control', camera, control })}
         alive={alive}
         error={error}
         onCommand={(n, command) => peerRef.current?.send({ v: 1, type: 'command', n, command })}
@@ -128,10 +164,12 @@ export function JoinScreen({ offer, invitedAs, onLeave }: { offer: Signal | null
 
   return (
     <main className={clsx('join', live && 'is-live')}>
-      {!live && <h1>{t(display ? 'join.displayTitle' : role ? 'join.title' : 'setup.join')}</h1>}
+      {!live && <h1>{t(display ? 'join.displayTitle' : 'join.title')}</h1>}
       {step === 'start' && (
         <>
           <p>{t(display ? 'join.displayIntro' : 'join.intro')}</p>
+          <p>{t('link.network')}</p>
+          {!offer && <p>{t('join.where')}</p>}
           <DeviceName name={name} onRename={rename} />
           <button type="button" className="primary" onClick={() => void start(offer)}>
             {t(offer ? 'join.allow' : 'join.scan')}
@@ -159,7 +197,9 @@ export function JoinScreen({ offer, invitedAs, onLeave }: { offer: Signal | null
             autoStart
             waiting={waiting}
             clears={clears}
-            tools={more || !live}
+            tools={tools}
+            listen={listen}
+            onView={onView}
             onState={onState}
             onLog={onLog}
             onEvent={(event) => {
@@ -167,8 +207,6 @@ export function JoinScreen({ offer, invitedAs, onLeave }: { offer: Signal | null
               peerRef.current?.send({ v: 1, type: 'event', event });
             }}
           />
-          {(more || !live) && <DeviceName name={name} onRename={rename} />}
-          {(more || !live) && <ShareLog />}
         </>
       )}
       {(step === 'failed' || (step === 'linked' && !alive)) && (
@@ -180,10 +218,19 @@ export function JoinScreen({ offer, invitedAs, onLeave }: { offer: Signal | null
       {error && !(display && step === 'answer') && <p className="camera-error" role="alert">{t(`camera.error.${error}`)}</p>}
       <div className="join-actions">
         {live && (
-          <button type="button" aria-expanded={more} onClick={() => { setMore(!more); }}>{t(more ? 'play.less' : 'play.more')}</button>
+          <button type="button" aria-haspopup="dialog" onClick={() => { setSettings(true); }}>{t('play.settings')}</button>
         )}
-        <button type="button" onClick={onLeave}>{t('join.leave')}</button>
+        {!live && <button type="button" onClick={onLeave}>{t('join.leave')}</button>}
       </div>
+      <DarkScreen allowed={live && alive && controlled && !blind && !settings} />
+      {settings && (
+        <Sheet title={t('play.settings')} onClose={() => { setSettings(false); }}>
+          <div ref={setTools} className="sheet-tools" />
+          <DeviceName name={name} onRename={rename} />
+          <ShareLog />
+          <EndButton label={t('join.leave')} onEnd={onLeave} />
+        </Sheet>
+      )}
     </main>
   );
 }

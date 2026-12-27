@@ -1,7 +1,9 @@
 // What this device is called on the other ones, and how they recognise it when it comes back.
 
-const NAME_KEY = 'doublecheck.deviceName';
-const ID_KEY = 'doublecheck.deviceId';
+import { storageKey } from './name.ts';
+
+const NAME_KEY = storageKey('deviceName');
+const ID_KEY = storageKey('deviceId');
 
 export const MAX_DEVICE_NAME = 30;
 

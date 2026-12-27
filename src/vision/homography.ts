@@ -99,6 +99,9 @@ export function fitHomography(board: readonly Point[], image: readonly Point[]):
   return [(h0 * bs) / is, (h1 * bs) / is, h2 / is, (h3 * bs) / is, (h4 * bs) / is, h5 / is, h6 * bs, h7 * bs, 1];
 }
 
+/** Below this, tests on synthetic frames lose darts. */
+export const MIN_VIEW_ANGLE_DEG = 30;
+
 /**
  * How far the camera is from looking straight at the board, in degrees: from the front
  * a circle stays a circle, from the side it becomes an ellipse.

@@ -1,19 +1,20 @@
 import { useEffect, useState } from 'react';
 import { applyDevScreen } from './devNav.ts';
 import { useGameStore } from './gameStore.ts';
-import { HomeScreen } from './HomeScreen.tsx';
+import { useHostStore } from './link/hostStore.ts';
 import { JoinScreen } from './link/JoinScreen.tsx';
 import { roleIn, signalIn } from '../transport/signal.ts';
 import { PlayScreen } from './PlayScreen.tsx';
+import { WizardScreen } from './wizard/WizardScreen.tsx';
 import { UpdateBanner } from './UpdateBanner.tsx';
 
 export function App() {
   const hydrated = useGameStore((s) => s.hydrated);
   const game = useGameStore((s) => s.game);
 
-  // Opened by the host's QR code, or chosen on the start screen.
+  // Opened by the host's QR code, or chosen in the wizard.
   const [joining, setJoining] = useState(() => roleIn(location.hash) !== null);
-  const [offer] = useState(() => signalIn(location.hash));
+  const [offer, setOffer] = useState(() => signalIn(location.hash));
   const [role] = useState(() => roleIn(location.hash));
 
   useEffect(() => {
@@ -29,6 +30,11 @@ export function App() {
     };
   }, []);
 
+  const controller = useGameStore((s) => s.setup.mode === 'controller');
+  useEffect(() => {
+    useHostStore.setState({ controller });
+  }, [controller]);
+
   useEffect(() => {
     if (hydrated) applyDevScreen();
   }, [hydrated]);
@@ -37,11 +43,11 @@ export function App() {
   if (!hydrated) return null;
 
   const screen = joining ? (
-    <JoinScreen offer={offer} invitedAs={role} onLeave={() => { setJoining(false); }} />
+    <JoinScreen offer={offer} invitedAs={role} onLeave={() => { setJoining(false); setOffer(null); }} />
   ) : game ? (
     <PlayScreen game={game} />
-    ) : (
-    <HomeScreen onJoin={() => { setJoining(true); }} />
+  ) : (
+    <WizardScreen onJoin={() => { setJoining(true); }} />
   );
   return (
     <>
