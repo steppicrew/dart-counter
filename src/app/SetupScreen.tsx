@@ -1,7 +1,9 @@
 import { useTranslation } from 'react-i18next';
 import type { InRule, OutRule } from '../game/x01.ts';
 import { useGameStore } from './gameStore.ts';
+import { useHistoryStore } from './historyStore.ts';
 import { LanguagePicker } from './LanguagePicker.tsx';
+import { SavedPlayers } from './SavedPlayers.tsx';
 import { APP_NAME } from '../i18n/i18n.ts';
 import './SetupScreen.scss';
 
@@ -15,6 +17,7 @@ export function SetupScreen({ onJoin }: { onJoin: () => void }) {
   const setup = useGameStore((s) => s.setup);
   const setSetup = useGameStore((s) => s.setSetup);
   const start = useGameStore((s) => s.start);
+  const { savePlayers, setOpen } = useHistoryStore.getState();
 
   const playerName = (name: string, i: number) => name.trim() || t('setup.playerN', { n: i + 1 });
 
@@ -70,6 +73,7 @@ export function SetupScreen({ onJoin }: { onJoin: () => void }) {
             {t('setup.addPlayer')}
           </button>
         )}
+        <SavedPlayers players={setup.players} max={MAX_PLAYERS} onChange={(players) => { setSetup({ players }); }} />
       </fieldset>
 
       <fieldset>
@@ -109,6 +113,7 @@ export function SetupScreen({ onJoin }: { onJoin: () => void }) {
         type="button"
         className="primary"
         onClick={() => {
+          savePlayers(setup.players);
           start({
             players: setup.players.map(playerName),
             startScore: setup.startScore,
@@ -118,6 +123,9 @@ export function SetupScreen({ onJoin }: { onJoin: () => void }) {
         }}
       >
         {t('setup.start')}
+      </button>
+      <button type="button" onClick={() => { setOpen(true); }}>
+        {t('history.title')}
       </button>
       <button type="button" onClick={onJoin}>
         {t('setup.join')}

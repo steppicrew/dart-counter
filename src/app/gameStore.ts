@@ -4,6 +4,7 @@ import { suggestCheckout } from '../game/checkout.ts';
 import { correctDart, DARTS_PER_TURN, replay, type Dart, type InRule, type OutRule, type ThrownDart, type X01Config, type X01State } from '../game/x01.ts';
 import { note } from '../storage/diary.ts';
 import { idbStorage } from '../storage/kv.ts';
+import { useHistoryStore } from './historyStore.ts';
 
 export interface SetupDraft {
   /** As typed; an empty name is shown as "Player n". */
@@ -17,6 +18,8 @@ interface Persisted {
   config: X01Config | null;
   darts: ThrownDart[];
   setup: SetupDraft;
+  /** When the running game began. Identifies it among the past games. */
+  startedAt: number;
 }
 
 interface GameStore extends Persisted {
@@ -54,18 +57,43 @@ export function derive(config: X01Config | null, darts: readonly ThrownDart[]): 
   return { game, checkout };
 }
 
+const isOver = (game: X01State | null) => game !== null && game.winner !== null;
+
 export const useGameStore = create<GameStore>()(
   persist(
     (set, get) => {
+      /** Keeps the current game among the past ones. */
+      const archive = () => {
+        const { config, darts, game, startedAt } = get();
+        // Not a game that was only started by mistake.
+        if (!config || (!isOver(game) && darts.length < DARTS_PER_TURN)) return;
+        useHistoryStore.getState().saveGame({
+          startedAt,
+          endedAt: Date.now(),
+          config,
+          darts: darts.map(({ segment, multiplier }) => ({ segment, multiplier })),
+        });
+      };
+
       /** Every change to the dart list goes through here, so `game` never goes stale. */
       const setDarts = (darts: ThrownDart[]) => {
+        const wasOver = isOver(get().game);
         set({ darts, ...derive(get().config, darts) });
+        // Saved at once: many just close the app after the last dart.
+        if (isOver(get().game)) archive();
+        else if (wasOver) useHistoryStore.getState().dropGame(get().startedAt);
+      };
+
+      /** A game that is given up is kept too. One that was won has been saved already. */
+      const leave = () => {
+        if (!isOver(get().game)) archive();
       };
 
       return {
         config: null,
         darts: [],
         setup: DEFAULT_SETUP,
+        startedAt: 0,
         game: null,
         checkout: null,
         hydrated: false,
@@ -76,7 +104,8 @@ export const useGameStore = create<GameStore>()(
         start: (config) => {
           // Without the names: the log is meant to be passed on.
           note('host', 'game', { ...config, players: config.players.length });
-          set({ config, darts: [], ...derive(config, []) });
+          leave();
+          set({ config, darts: [], startedAt: Date.now(), ...derive(config, []) });
         },
         throwDart: (dart) => {
           const { game, darts } = get();
@@ -99,6 +128,7 @@ export const useGameStore = create<GameStore>()(
           if (config) get().start(config);
         },
         quit: () => {
+          leave();
           set({ config: null, darts: [], game: null, checkout: null });
         },
       };
@@ -107,11 +137,12 @@ export const useGameStore = create<GameStore>()(
       name: 'doublecheck.game',
       version: 1,
       storage: createJSONStorage(() => idbStorage),
-      partialize: ({ config, darts, setup }): Persisted => ({ config, darts, setup }),
+      partialize: ({ config, darts, setup, startedAt }): Persisted => ({ config, darts, setup, startedAt }),
       onRehydrateStorage: () => () => {
-        const { config, darts } = useGameStore.getState();
+        const { config, darts, startedAt } = useGameStore.getState();
         try {
-          useGameStore.setState({ ...derive(config, darts), hydrated: true });
+          // A game from before past games were kept has no beginning.
+          useGameStore.setState({ ...derive(config, darts), startedAt: startedAt || Date.now(), hydrated: true });
         } catch {
           // A saved game this version can't replay: drop it rather than crash on start.
           useGameStore.setState({ config: null, darts: [], game: null, checkout: null, hydrated: true });
