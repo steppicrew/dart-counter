@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { applyDevScreen } from './devNav.ts';
 import { useGameStore } from './gameStore.ts';
 import { JoinScreen } from './link/JoinScreen.tsx';
-import { signalIn } from '../transport/signal.ts';
+import { roleIn, signalIn } from '../transport/signal.ts';
 import { PlayScreen } from './PlayScreen.tsx';
 import { SetupScreen } from './SetupScreen.tsx';
 import { UpdateBanner } from './UpdateBanner.tsx';
@@ -12,15 +12,16 @@ export function App() {
   const game = useGameStore((s) => s.game);
 
   // Opened by the host's QR code, or chosen on the setup screen.
-  const [joining, setJoining] = useState(() => location.hash.startsWith('#join='));
+  const [joining, setJoining] = useState(() => roleIn(location.hash) !== null);
   const [offer] = useState(() => signalIn(location.hash));
+  const [role] = useState(() => roleIn(location.hash));
 
   useEffect(() => {
     // An invitation works once; a reload must not try it again.
     if (location.hash) history.replaceState(null, '', location.pathname + location.search);
     // Same page, already open, when the QR code is scanned with the phone's camera app.
     const onHash = () => {
-      if (location.hash.startsWith('#join=')) location.reload();
+      if (roleIn(location.hash)) location.reload();
     };
     window.addEventListener('hashchange', onHash);
     return () => {
@@ -36,7 +37,7 @@ export function App() {
   if (!hydrated) return null;
 
   const screen = joining ? (
-    <JoinScreen offer={offer} onLeave={() => { setJoining(false); }} />
+    <JoinScreen offer={offer} invitedAs={role} onLeave={() => { setJoining(false); }} />
   ) : game ? (
     <PlayScreen game={game} />
   ) : (

@@ -1,17 +1,9 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { suggestCheckout } from '../game/checkout.ts';
-import { correctDart, DARTS_PER_TURN, replay, type Dart, type InRule, type OutRule, type X01Config, type X01State } from '../game/x01.ts';
+import { correctDart, DARTS_PER_TURN, replay, type Dart, type InRule, type OutRule, type ThrownDart, type X01Config, type X01State } from '../game/x01.ts';
 import { note } from '../storage/diary.ts';
 import { idbStorage } from '../storage/kv.ts';
-
-/** A dart as entered: the score plus, when tapped on the board, where it landed. */
-export interface ThrownDart extends Dart {
-  xMm?: number;
-  yMm?: number;
-  /** Seen by a camera so close to a wire that the score may be wrong. */
-  unsure?: boolean;
-}
 
 export interface SetupDraft {
   /** As typed; an empty name is shown as "Player n". */
@@ -50,7 +42,8 @@ export const DEFAULT_SETUP: SetupDraft = {
   outRule: 'double',
 };
 
-function derive(config: X01Config | null, darts: ThrownDart[]): { game: X01State | null; checkout: Dart[] | null } {
+/** Everything on the screen that follows from the darts thrown. */
+export function derive(config: X01Config | null, darts: readonly ThrownDart[]): { game: X01State | null; checkout: Dart[] | null } {
   if (!config) return { game: null, checkout: null };
   const game = replay(config, darts);
   const player = game.players[game.current];

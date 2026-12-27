@@ -3,15 +3,17 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { completedTurns, leftNothing, missesOnTakeout, waitingForTakeout } from '../game/autoScore.ts';
 import { scoreAt } from '../board/geometry.ts';
-import { correctableTurn, DARTS_PER_TURN, threeDartAverage, type X01State } from '../game/x01.ts';
+import { correctableTurn, DARTS_PER_TURN, type ThrownDart, type X01State } from '../game/x01.ts';
 import type { FusionEvent } from '../fusion/fusion.ts';
 import { useShallow } from 'zustand/react/shallow';
 import { CameraPanel } from './camera/CameraPanel.tsx';
 import { CameraList } from './link/CameraList.tsx';
-import { clearBoard, listen, OWN_CAMERA, reportOwn, setOwnState, setWaiting, useHostStore } from './link/hostStore.ts';
-import { Board, type Marker } from './board/Board.tsx';
-import { formatAverage, formatDart } from './format.ts';
-import { useGameStore, type ThrownDart } from './gameStore.ts';
+import { clearBoard, listen, listenToDisplays, OWN_CAMERA, reportOwn, setOwnState, setWaiting, showOnDisplays, useHostStore } from './link/hostStore.ts';
+import { Board } from './board/Board.tsx';
+import { useGameStore } from './gameStore.ts';
+import { Scoreboard, TurnView } from './Score.tsx';
+import { useTurn } from './useTurn.ts';
+import type { Command } from '../protocol/messages.ts';
 import { note } from '../storage/diary.ts';
 import { ShareLog } from './ShareLog.tsx';
 import { WinOverlay } from './WinOverlay.tsx';
@@ -22,12 +24,11 @@ const MISS: ThrownDart = { segment: 0, multiplier: 0 };
 const logOwn = (what: string, data: object) => { note(OWN_CAMERA, what, data); };
 
 export function PlayScreen({ game }: { game: X01State }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const darts = useGameStore((s) => s.darts);
   const checkout = useGameStore((s) => s.checkout);
-  const { throwDart, correct, undo, quit } = useGameStore.getState();
-  /** Index into the dart list of the dart being corrected, if any. */
-  const [selected, setCorrecting] = useState<number | null>(null);
+  const { throwDart, correct, undo, rematch, quit } = useGameStore.getState();
+  const { turnDarts, correcting, setCorrecting, markers } = useTurn(game, darts);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [byHand, setByHand] = useState(false);
   const [more, setMore] = useState(false);
@@ -35,14 +36,8 @@ export function PlayScreen({ game }: { game: X01State }) {
   /** Completed turns when the camera last saw an empty board. */
   const [clearedAt, setClearedAt] = useState(() => completedTurns(game));
 
-  const turn = correctableTurn(game);
-  // The camera may enter a dart, and so end the turn, while an older one is selected.
-  const correcting = selected !== null && turn && selected >= turn.firstDart && selected < darts.length ? selected : null;
   // Undo and rematch take turns back.
   if (clearedAt > completedTurns(game)) setClearedAt(completedTurns(game));
-  const turnDarts = turn ? darts.slice(turn.firstDart, turn.firstDart + turn.darts.length) : [];
-  const turnPlayer = game.players[turn?.player ?? game.current];
-  const current = game.players[game.current];
 
   const enter = (dart: ThrownDart) => {
     if (correcting !== null) {
@@ -51,6 +46,16 @@ export function PlayScreen({ game }: { game: X01State }) {
     } else {
       throwDart(dart);
     }
+  };
+
+  const restMissed = () => {
+    for (let n = game.dartsInTurn; n < DARTS_PER_TURN; n++) throwDart(MISS);
+    // With no dart in the board there will be no takeout to wait for.
+    if (leftNothing(game.dartsInTurn === 0 ? [] : turnDarts)) setClearedAt(completedTurns(game) + 1);
+  };
+  const boardCleared = () => {
+    clearBoard();
+    setClearedAt(completedTurns(game));
   };
 
   const onCamera = (event: FusionEvent) => {
@@ -83,77 +88,59 @@ export function PlayScreen({ game }: { game: X01State }) {
   useEffect(() => {
     setWaiting(waiting);
   }, [waiting]);
+  // A tablet can do the same as this phone, except set up another game.
+  const onDisplay = (command: Command, n: number) => {
+    const now = useGameStore.getState();
+    if (!now.game) return;
+    if (command.do === 'correct') {
+      const last = correctableTurn(now.game);
+      // A turn may have begun since the display was touched.
+      if (last && command.index >= last.firstDart && command.index < now.darts.length) correct(command.index, command.dart);
+      return;
+    }
+    // Tapped twice, or while a camera or this phone entered a dart: it was meant for what the display showed before.
+    if (n !== now.darts.length) return;
+    if (command.do === 'throw') throwDart(command.dart);
+    else if (command.do === 'undo') undo();
+    else if (command.do === 'rematch') {
+      if (now.game.winner !== null) rematch();
+    } else if (now.game.winner !== null) return;
+    else if (command.do === 'boardCleared') {
+      if (waiting) boardCleared();
+    } else if (!waiting) restMissed();
+  };
+  const onDisplayRef = useRef(onDisplay);
+  useEffect(() => {
+    onDisplayRef.current = onDisplay;
+  });
+  useEffect(() => listenToDisplays((command, n) => { onDisplayRef.current(command, n); }), []);
+
   const clears = useHostStore((s) => s.clears);
   const blind = useHostStore(useShallow((s) => s.cameras.filter((c) => c.alive && c.state === 'noBoard').map((c) => c.n)));
+  const ownBlind = useHostStore((s) => s.ownState === 'noBoard');
   const watched = useHostStore((s) => s.ownState !== 'off' || s.cameras.some((c) => c.alive));
+
+  useEffect(() => {
+    // The older darts only matter for the score.
+    const recent = darts.length - DARTS_PER_TURN;
+    showOnDisplays({
+      config: game.config,
+      darts: darts.map((d, i) => (i < recent ? { segment: d.segment, multiplier: d.multiplier } : d)),
+      waiting,
+      watched,
+      blind: ownBlind ? [0, ...blind] : blind,
+    });
+  }, [game.config, darts, waiting, watched, blind, ownBlind]);
+  useEffect(() => () => { showOnDisplays(null); }, []);
 
   /** This phone's own camera is scoring: its picture and the buttons share the screen, without scrolling. */
   const watching = useHostStore((s) => s.ownState !== 'off' && s.ownState !== 'align');
   const showBoard = !watching || byHand || correcting !== null;
 
-  const markers: Marker[] = turnDarts.flatMap((d, i) =>
-    d.xMm !== undefined && d.yMm !== undefined
-      ? [{ key: String(i), xMm: d.xMm, yMm: d.yMm, selected: turn?.firstDart !== undefined && turn.firstDart + i === correcting }]
-      : [],
-  );
-
   return (
     <main className={clsx('play', watching && 'is-watching', watching && !showBoard && 'is-live')}>
-      <ol className="scoreboard">
-        {game.players.map((p, i) => (
-          <li key={i} className={clsx('scoreboard-row', i === game.current && game.winner === null && 'is-current')}>
-            <span className="scoreboard-name">{p.name}</span>
-            <span className="scoreboard-avg">
-              {t('play.average', { avg: formatAverage(threeDartAverage(p, game.config.startScore), i18n.language) })}
-            </span>
-            <span className="scoreboard-remaining">{p.remaining}</span>
-          </li>
-        ))}
-      </ol>
-
-      <section className="turn" aria-live="polite">
-        <div className="turn-header">
-          <span>{turnPlayer?.name}</span>
-          {turn?.bust && <strong className="turn-bust">{t('play.bust')}</strong>}
-          {turn?.checkout && <strong className="turn-checkout">{t('play.checkout')}</strong>}
-          {turn && !turn.bust && !turn.checkout && <span>{t('play.turnScore', { points: turn.scored })}</span>}
-        </div>
-        <div className="turn-darts">
-          {Array.from({ length: DARTS_PER_TURN }, (_, i) => {
-            const dart = turnDarts[i];
-            const index = (turn?.firstDart ?? 0) + i;
-            return dart ? (
-              <button
-                key={i}
-                type="button"
-                className={clsx('turn-dart', correcting === index && 'is-selected')}
-                aria-label={t('play.correctDart', { n: i + 1 })}
-                aria-pressed={correcting === index}
-                onClick={() => {
-                  setCorrecting(correcting === index ? null : index);
-                }}
-              >
-                {formatDart(dart, t)}
-                {dart.unsure && ' ?'}
-              </button>
-            ) : (
-              <span key={i} className="turn-dart is-empty" />
-            );
-          })}
-        </div>
-        {correcting === null && turnDarts.some((d) => d.unsure) && <p className="turn-hint">{t('play.unsureHint')}</p>}
-        <p className="turn-hint">
-          {correcting !== null
-            ? t('play.correctHint', { n: correcting - (turn?.firstDart ?? 0) + 1 })
-            : checkout
-              ? t('play.checkoutRoute', { name: current?.name ?? '', route: checkout.map((d) => formatDart(d, t)).join(' ') })
-              : game.dartsInTurn === 0 && game.winner === null && current
-                ? t('play.upNext', { name: current.name })
-                : watched && !waiting && game.winner === null
-                  ? t('play.missHint')
-                  : ''}
-        </p>
-      </section>
+      <Scoreboard game={game} />
+      <TurnView game={game} darts={darts} checkout={checkout} correcting={correcting} onSelect={setCorrecting} canMiss={watched && !waiting} />
 
       {blind.map((n) => <p key={n} className="play-alert" role="alert">{t('play.cameraBlind', { n })}</p>)}
       <CameraPanel waiting={waiting} clears={clears} tools={more} small={showBoard} onEvent={reportOwn} onState={setOwnState} onLog={logOwn} />
@@ -168,11 +155,7 @@ export function PlayScreen({ game }: { game: X01State }) {
           <button
             type="button"
             className="is-wide"
-            onClick={() => {
-              for (let n = game.dartsInTurn; n < DARTS_PER_TURN; n++) throwDart(MISS);
-              // With no dart in the board there will be no takeout to wait for.
-              if (leftNothing(game.dartsInTurn === 0 ? [] : turnDarts)) setClearedAt(completedTurns(game) + 1);
-            }}
+            onClick={restMissed}
           >
             {t('play.restMissed')}
           </button>
@@ -182,10 +165,7 @@ export function PlayScreen({ game }: { game: X01State }) {
           <button
             type="button"
             className="is-wide"
-            onClick={() => {
-              clearBoard();
-              setClearedAt(completedTurns(game));
-            }}
+            onClick={boardCleared}
           >
             {t('play.boardCleared')}
           </button>
@@ -227,7 +207,7 @@ export function PlayScreen({ game }: { game: X01State }) {
         )}
       </div>
 
-      {game.winner !== null && correcting === null && <WinOverlay game={game} winner={game.winner} />}
+      {game.winner !== null && correcting === null && <WinOverlay game={game} winner={game.winner} onRematch={rematch} onUndo={undo} onQuit={quit} />}
     </main>
   );
 }

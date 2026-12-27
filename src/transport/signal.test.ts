@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseMessage } from '../protocol/messages.ts';
-import { compareNetworks, decodeSignal, encodeSignal, joinUrl, readSdp, signalIn, writeSdp, type Signal } from './signal.ts';
+import { compareNetworks, decodeSignal, encodeSignal, joinUrl, readSdp, roleIn, signalIn, writeSdp, type Signal } from './signal.ts';
 
 const signal: Signal = {
   kind: 'offer',
@@ -19,7 +19,12 @@ describe('signal', () => {
   it('survives the QR code and the session description', () => {
     expect(decodeSignal(encodeSignal(signal))).toEqual(signal);
     expect(readSdp('offer', 'k3x9', writeSdp(signal))).toEqual(signal);
-    expect(signalIn(joinUrl('https://example.org/app/', encodeSignal(signal)))).toEqual(signal);
+    for (const role of ['camera', 'display'] as const) {
+      const url = joinUrl('https://example.org/app/', encodeSignal(signal), role);
+      expect(signalIn(url)).toEqual(signal);
+      expect(roleIn(url)).toBe(role);
+    }
+    expect(roleIn(encodeSignal(signal))).toBeNull();
   });
 
   it('leaves out addresses that are no use on a local network', () => {
@@ -60,5 +65,41 @@ describe('messages', () => {
       bad.push(JSON.stringify({ v: 1, type: 'event', event: e }));
     }
     for (const text of bad) expect(parseMessage(text)).toBeNull();
+  });
+
+  const game = {
+    config: { startScore: 501, inRule: 'straight', outRule: 'double', players: ['Anna', 'Ben'] },
+    darts: [{ segment: 20, multiplier: 3 }, { segment: 0, multiplier: 0, unsure: true }, { segment: 25, multiplier: 2, xMm: 1, yMm: -2.5 }],
+    waiting: true,
+    watched: true,
+    blind: [2],
+  };
+  const through = (msg: object) => parseMessage(JSON.stringify({ v: 1, ...msg }));
+
+  it('brings a game to a display unchanged', () => {
+    for (const g of [game, null]) expect(through({ type: 'game', game: g })).toEqual({ v: 1, type: 'game', game: g });
+  });
+  it('rejects a game that a display could not show', () => {
+    const bad = [
+      { ...game, darts: [{ segment: 21, multiplier: 1 }] },
+      { ...game, darts: [{ segment: 25, multiplier: 3 }] },
+      { ...game, darts: 'none' },
+      { ...game, config: { ...game.config, players: [] } },
+      { ...game, config: { ...game.config, players: [{}] } },
+      { ...game, config: { ...game.config, outRule: 'x' } },
+      // A dart after the game was won.
+      { ...game, config: { ...game.config, startScore: 40 }, darts: [{ segment: 20, multiplier: 2 }, { segment: 1, multiplier: 1 }] },
+    ];
+    for (const g of bad) expect(through({ type: 'game', game: g })).toBeNull();
+  });
+  it('accepts what is tapped on a display, and nothing else', () => {
+    const dart = { segment: 20, multiplier: 1 };
+    for (const command of [{ do: 'throw', dart }, { do: 'correct', index: 4, dart }, { do: 'undo' }, { do: 'restMissed' }, { do: 'boardCleared' }, { do: 'rematch' }]) {
+      expect(through({ type: 'command', n: 5, command })).toEqual({ v: 1, type: 'command', n: 5, command });
+    }
+    for (const command of [{ do: 'quit' }, { do: 'throw' }, { do: 'correct', index: -1, dart }, { do: 'correct', dart }, null]) {
+      expect(through({ type: 'command', n: 5, command })).toBeNull();
+    }
+    expect(through({ type: 'command', command: { do: 'undo' } })).toBeNull();
   });
 });
