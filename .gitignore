@@ -1,6 +1,15 @@
 node_modules/
 dist/
+dist-android/
 dev-dist/
+build-output/
 *.tsbuildinfo
 .vite/
 coverage/
+
+# Secrets: this repository is public.
+.env*
+!.env.example
+*.jks
+*.keystore
+*.p12

@@ -16,7 +16,8 @@
     "test": "vitest run",
     "test:vision": "VITE_VISION_DARTS=100 vitest run src/vision src/fusion --disable-console-intercept",
     "test:watch": "vitest",
-    "brand": "node scripts/brand.ts"
+    "brand": "node scripts/brand.ts",
+    "privacy": "node scripts/privacy.ts"
   },
   "dependencies": {
     "clsx": "^2.1.1",
