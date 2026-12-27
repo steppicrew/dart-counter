@@ -1,0 +1,18 @@
+# Publishes this branch as the test version, see pages.yml on main.
+name: Publish the test version
+
+on:
+  push:
+    branches: [next]
+
+permissions:
+  actions: write
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    steps:
+      # Pages only accepts deployments from main.
+      - run: gh workflow run pages.yml --ref main --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
