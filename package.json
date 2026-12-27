@@ -19,6 +19,9 @@
     "test:watch": "vitest",
     "brand": "node scripts/brand.ts",
     "privacy": "node scripts/privacy.ts",
+    "play:upload": "node scripts/play-upload.ts",
+    "play:subscription": "node scripts/play-subscription.ts",
+    "screenshots": "node scripts/screenshots.ts",
     "android": "scripts/android-build.sh"
   },
   "dependencies": {

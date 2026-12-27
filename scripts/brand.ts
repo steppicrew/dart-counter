@@ -1,18 +1,16 @@
-// Generates the app icons and store graphics from code, then renders them with Inkscape.
+// Generates the app icons from code, then renders them with Inkscape.
 //
 //   pnpm brand
 //
-// Writes the SVG sources to assets/brand/, the web icons to public/, and the Play
-// Store graphics to assets/store/. The board art uses src/board/geometry.ts, so it
-// always matches the real board. Inkscape converts text to paths when rendering,
-// so the feature graphic does not depend on fonts on the viewer's machine.
+// Writes the SVG sources to assets/brand/, the web icons to public/, the launcher icons to
+// android/, and the Play icon to store-listing/graphics/. The other store pictures come from
+// scripts/screenshots.ts.
 
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ringSectors } from '../src/board/drawing.ts';
-import { RADII } from '../src/board/geometry.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -75,21 +73,6 @@ function monochromeMark(cx: number, cy: number, s: number): string {
   </g>`;
 }
 
-/** A full board drawn from the real geometry, for backgrounds. */
-function board(cx: number, cy: number, mmToPx: number): string {
-  const r = (mm: number) => mm * mmToPx;
-  const w = 0.6 * mmToPx;
-  return `<g>
-    <circle cx="${cx}" cy="${cy}" r="${f(r(RADII.board))}" fill="#0b0b0b"/>
-    ${ring(cx, cy, r(RADII.doubleInner), r(RADII.doubleOuter), [C.red, C.green], '#999', w)}
-    ${ring(cx, cy, r(RADII.trebleOuter), r(RADII.doubleInner), [C.boardBlack, C.boardCream], '#999', w)}
-    ${ring(cx, cy, r(RADII.trebleInner), r(RADII.trebleOuter), [C.red, C.green], '#999', w)}
-    ${ring(cx, cy, r(RADII.outerBull), r(RADII.trebleInner), [C.boardBlack, C.boardCream], '#999', w)}
-    <circle cx="${cx}" cy="${cy}" r="${f(r(RADII.outerBull))}" fill="${C.green}" stroke="#999" stroke-width="${f(w)}"/>
-    <circle cx="${cx}" cy="${cy}" r="${f(r(RADII.innerBull))}" fill="${C.red}" stroke="#999" stroke-width="${f(w)}"/>
-  </g>`;
-}
-
 const svg = (w: number, h: number, body: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
   <defs>
@@ -126,29 +109,6 @@ const adaptiveForeground = svg(432, 432, mark(216, 216, 0.68));
 const adaptiveForegroundDebug = svg(432, 432, mark(216, 216, 0.68, [C.debugA, C.debugB]));
 const adaptiveMonochrome = svg(432, 432, monochromeMark(216, 216, 0.68));
 
-const TAGLINES = {
-  en: ['Steel-tip darts, scored', 'by your phone cameras'],
-  de: ['Steeldarts automatisch', 'gezählt – per Handykamera'],
-} as const;
-
-/** Play Store feature graphic, 1024 × 500. Google may crop edges, so text stays well inside. */
-function featureGraphic(lang: keyof typeof TAGLINES): string {
-  const [l1, l2] = TAGLINES[lang];
-  return svg(
-    1024,
-    500,
-    `<rect width="1024" height="500" fill="${C.bg}"/>
-  <g opacity="0.16">${board(1010, 500, 1.6)}</g>
-  <circle cx="250" cy="250" r="230" fill="url(#glow)"/>
-  ${mark(250, 250, 0.96)}
-  <g font-family="Fira Sans" fill="${C.text}">
-    <text x="480" y="228" font-size="76" font-weight="800" letter-spacing="-1">Doublecheck</text>
-    <text x="484" y="292" font-size="32" font-weight="400" fill="${C.textMuted}">${l1}</text>
-    <text x="484" y="336" font-size="32" font-weight="400" fill="${C.textMuted}">${l2}</text>
-  </g>`,
-  );
-}
-
 function write(path: string, content: string): string {
   const full = join(root, path);
   mkdirSync(dirname(full), { recursive: true });
@@ -163,13 +123,6 @@ function render(svgPath: string, pngPath: string, w: number, h = w): void {
     stdio: ['ignore', 'ignore', 'inherit'],
   });
   console.log(`  ${pngPath}`);
-}
-
-/** Plain SVG with text converted to paths, for anyone opening the source without the font. */
-function flatten(svgPath: string): void {
-  execFileSync('inkscape', [svgPath, '--export-text-to-path', '--export-plain-svg', `--export-filename=${svgPath}`], {
-    stdio: ['ignore', 'ignore', 'inherit'],
-  });
 }
 
 const B = 'assets/brand';
@@ -198,7 +151,7 @@ render(rounded, 'public/pwa-512x512.png', 512);
 render(square, 'public/pwa-maskable-512x512.png', 512);
 render(square, 'public/apple-touch-icon-180x180.png', 180);
 render(fav, 'public/favicon-32x32.png', 32);
-render(square, 'assets/store/play-icon-512.png', 512);
+render(square, 'store-listing/graphics/icon-512.png', 512);
 // Android launcher icons: the layers are 108 dp, and minSdk 26 needs no other kind.
 for (const [density, px] of [['mdpi', 108], ['hdpi', 162], ['xhdpi', 216], ['xxhdpi', 324], ['xxxhdpi', 432]] as const) {
   const layer = (source: string, build: string, name: string) => {
@@ -207,9 +160,4 @@ for (const [density, px] of [['mdpi', 108], ['hdpi', 162], ['xhdpi', 216], ['xxh
   layer('ic_launcher_foreground', 'main', 'ic_launcher_foreground');
   layer('ic_launcher_foreground_debug', 'debug', 'ic_launcher_foreground');
   layer('ic_launcher_monochrome', 'main', 'ic_launcher_monochrome');
-}
-for (const lang of ['en', 'de'] as const) {
-  const p = write(`${B}/feature-graphic-${lang}.svg`, featureGraphic(lang));
-  flatten(p);
-  render(p, `assets/store/feature-graphic-${lang}.png`, 1024, 500);
 }

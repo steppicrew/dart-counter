@@ -28,8 +28,15 @@ pnpm lint
 pnpm test                # vitest, all pure-TS tests
 pnpm test:vision         # detector and fusion accuracy on synthetic darts (a few minutes)
 pnpm vitest run src/board/geometry.test.ts -t "radial wires"   # one file / one test name
-pnpm brand               # regenerate icons + store graphics (needs Inkscape and the Fira Sans font)
+pnpm brand               # regenerate the icons for web, Android and Play (needs Inkscape)
+pnpm privacy             # regenerate public/privacy/ after a change to scripts/privacy.ts or CONTACT_EMAIL
+pnpm android debug       # build-output/…-debug.apk; also: apk, bundle (signed release). Needs .env
+pnpm screenshots         # store screenshots and feature graphics (--scene 02-live --lang de for some)
+pnpm play:upload --status        # what Play holds. Without --status: uploads; see the script's header
+pnpm play:subscription --dry-run # the subscription's prices and trial from .env; without --dry-run: sends them
 ```
+
+Everything configurable (toolchain, addresses, prices, signing, Play access) is in `.env`, documented in `.env.example`. **This repository is public:** `.env` and key files are ignored, never commit them or print their values. The web build needs no `.env`.
 
 Run `pnpm lint`, `pnpm test` and `pnpm build` before every commit. TypeScript stays on 6.0 until typescript-eslint supports 7. New dependencies with install scripts must be approved or denied in `pnpm-workspace.yaml` (`allowBuilds`), or `pnpm add` fails.
 
@@ -40,7 +47,7 @@ An app that watches a dart board (steel-tip, or an electronic soft-tip board) wi
 - **Main product: a PWA** that runs on Android (Chrome) and iPhone (Safari, "Add to Home Screen").
 - **Multi-camera:** any number of phones look at the board from different angles. **Three is the target setup** (about 120° apart around the board), two (about 90° apart) are clearly better than one, and one works too. More than three is allowed but gains little. Each phone detects darts in its own view and sends only the result to one **host** phone, which combines the views and keeps score.
 - **Works without internet:** phones connect peer-to-peer over local Wi-Fi or a phone hotspot (WebRTC, QR-code handshake, no server).
-- **Android-only option:** a thin native Android build (Capacitor) that can also connect phones via **Google Nearby Connections**, for setups with no Wi-Fi and no hotspot.
+- **Android app:** the same web app in a thin native shell (Capacitor), sold on Google Play with a subscription for camera scoring (see "Android app"). Later it can also connect phones via **Google Nearby Connections**, for setups with no Wi-Fi and no hotspot.
 - **One phone is enough to play:** it is host and camera at once. (This replaced the planned "take a photo after each throw" mode.)
 
 ### Non-goals for v1
@@ -54,7 +61,7 @@ An app that watches a dart board (steel-tip, or an electronic soft-tip board) wi
 - **vite-plugin-pwa** (Workbox): manifest, offline cache of the whole app.
 - Image processing is **plain TypeScript in a Web Worker** (`src/vision/`), not OpenCV.js: what is needed is small, it runs in Vitest unchanged, and it saves about 10 MB of offline cache. Reconsider if the accuracy pass needs more. Later, an optional dart-tip keypoint model with **ONNX Runtime Web** (WASM / WebGPU).
 - **WebRTC DataChannels** for phone-to-phone messages. **QR codes**: generate with `qrcode`, scan with `jsqr` on every phone (Safari has no `BarcodeDetector`, and one path is easier to test).
-- Planned: **Capacitor** for the Android build, with a small custom **Kotlin plugin** wrapping Nearby Connections.
+- **Capacitor 8** for the Android app, with small Kotlin plugins of our own. Not 9: its command line needs Node 24. Planned: one wrapping Nearby Connections.
 - **IndexedDB** through `idb-keyval` for the running game, past games, saved players, the last alignment and the log. The language is in `localStorage`.
 - **Vitest** for tests. There are no end-to-end tests in the repository; browser checks (also two contexts talking over WebRTC) were done with throwaway **Playwright** scripts, see the end of "How single-camera live mode works".
 - Package manager: `pnpm`.
@@ -91,8 +98,12 @@ src/
   transport/    WebRTC peer and the QR code's content
   protocol/     Message types and their validation
   storage/      IndexedDB: game, past games and players, alignment, log
+  native/       What the Android app does differently: sharing, screen, addresses
+  subscription/ Who may score by camera; entitlement.ts is pure
   i18n/         German and English
-scripts/        brand.ts: icons and store graphics
+scripts/        Icons, store pictures, privacy policy, Android build, Play upload
+android/        Capacitor project with our Kotlin code
+store-listing/  Texts and generated pictures for Google Play
 ```
 
 ### Roles
@@ -231,6 +242,20 @@ The owner has an Android phone, but **no iPhone and no dart board**. A contribut
 - **iPhone:** only friends can test, so iPhone checks are rare and batched at milestone ends. Until then, use Playwright's WebKit engine for layout and logic (it does not cover the camera, PWA install or iOS Safari quirks), and stick to well-supported APIs with feature detection. A diagnostics screen (what the device supports, with a "copy report" button) was planned and is not built. iPhone testers need the app on a public HTTPS URL (static hosting), not a LAN dev server.
 - **No board:** `vision/testing/render.ts` draws **synthetic frames**: the board with darts at known positions, seen by a known camera, with noise, lighting changes and shadows. This gives exact ground truth, so `pnpm test:vision` can measure error in mm. Real boards still show what the renderer doesn't: the holes in electronic fields, swinging and knocked darts, motion blur. A printed full-size board (paper, 451 mm) on a wall is a cheap step towards real images of a steel-tip board. Real recordings can't be committed (see "Recording"), so what they teach has to become a synthetic test.
 
+## Android app
+
+The web app in a Capacitor shell, package `de.steppicrew.doublecheck` (permanent). `vite build --mode android` writes `dist-android/`, without the service worker. The version is in `package.json`: `version` and `androidVersionCode`; raise the code for every upload.
+
+- **What is sold:** scoring by camera, on the phone that keeps score. Entering darts by hand, joining as a camera and the scoreboard are free. `useSubscription().unlocked` is the only question the UI asks; it is always true in the PWA. It is asked only while the camera is off, so a subscription that ends never ends a game.
+- **No server.** Google Play runs the trial (so a new install doesn't start a new one) and `SubscriptionPlugin.kt` asks the Play Store app. If that can't answer at all, the last answer counts for 30 days (`entitlement.ts`). Somebody determined can fake it; that is accepted.
+- **Plans:** product `camera`, base plans `yearly` and `monthly`, each with the offer `trial`. The app shows whatever prices Play reports. Never write prices or trial lengths into texts.
+- **Debug build:** Play doesn't know its package, so `DemoStore.kt` sells demo plans; `adb shell pm clear` ends the demo. Things that must not reach a release live in `src/debug` with an empty twin in `src/release`.
+- **System bars:** `keepClearOfSystemBars` in `MainActivity.kt` gives the page only the space between them, so `env(safe-area-inset-*)` is 0 in the app and only matters in the PWA. Their icons are always light (`SystemBars.style` in `capacitor.config.json`), because the app is always dark.
+- **What a WebView lacks:** sharing and downloads (`native/share.ts`) and a reliable wake lock (`native/screen.ts`). QR codes for other devices carry `WEBSITE_URL`, because the app's own address is `https://localhost`.
+- **targetSdk stays 36** until pairing is tested with 37: from there on, Android 17 asks for a permission before an app may reach the local network.
+- **Privacy:** `scripts/privacy.ts` promises no telemetry, no backup and no server. Billing's telemetry library is therefore excluded in `build.gradle`. Check the policy with every new dependency or permission.
+- **Tested** on 2026-12-27 on the owner's phone: camera, demo purchase and live scoring of rendered pictures (injected over CDP in place of the camera). Not tested: a real board in the app, pairing two phones in the app, and a real purchase.
+
 ## Public deployment (GitHub Pages)
 
 `.github/workflows/pages.yml` lints, tests, builds and publishes every push to `main` to https://steppicrew.github.io/dart-counter/. A merge to `main` is therefore a release. Nothing checks pull requests, so run lint, tests and build before merging. (Settings > Pages > Source is set to "GitHub Actions"; only a repository admin can change that.)
@@ -271,7 +296,15 @@ adb -s $P reverse --remove tcp:5173; adb -s $P forward --remove tcp:9333
 - **A service worker from a `pnpm preview` run keeps controlling `localhost:5173`** and serves the old build even after you switch to `pnpm dev` on the same port. It shows up as "my change isn't there". Clear it over CDP: `navigator.serviceWorker.getRegistrations()` → `unregister()` on each, `caches.keys()` → `caches.delete()` on each, then reload.
 - The running game is in IndexedDB (`keyval-store` / `keyval`, key `doublecheck.game`). Each tapped dart has `xMm`/`yMm`, so you can read tap accuracy from the phone instead of asking the owner.
 
-**Capacitor phase (milestone 8):** debug build `applicationIdSuffix ".debug"`, label `[D] Doublecheck` via a `src/debug` manifest overlay, the orange/blue debug icon from `assets/brand/android/`. The first install is the owner tapping an APK in `Download/`; later updates use `adb install -r`. Never uninstall the debug app; use `pm clear` instead. Inspect the WebView via `webview_devtools_remote_<pid>`.
+**Android app:** the debug build is `de.steppicrew.doublecheck.debug`, "[D] Doublecheck", with an orange/blue icon, and is installed since 2026-12-27.
+
+```bash
+pnpm android debug && adb -s $P install -r build-output/doublecheck-*-debug.apk
+adb -s $P shell am start -n de.steppicrew.doublecheck.debug/de.steppicrew.doublecheck.MainActivity -e screen play   # setup | play | win
+adb -s $P forward tcp:9333 localabstract:webview_devtools_remote_$(adb -s $P shell pidof de.steppicrew.doublecheck.debug)
+```
+
+Never uninstall it; use `pm clear` instead.
 
 ## Milestones
 
@@ -282,7 +315,7 @@ adb -s $P reverse --remove tcp:5173; adb -s $P forward --remove tcp:9333
 5. **Transport + pairing** (done over WebRTC). Open: a phone hotspot without internet.
 6. **Multi-camera fusion** (done). Open: confirming the fixes with several real phones. Per-camera debug views were replaced by the log.
 7. **Accuracy pass** (next): use recordings and logs from real boards, measure accuracy per segment area (especially treble 20 cluster), tune. Add an ONNX tip-detection model only if classic CV is not good enough.
-8. **Android build:** Capacitor wrapper, Nearby plugin, `NearbyTransport`, transport interface, transport picker in Setup. Set this up for device testing from the start (read the global `android-device-testing` skill first): the debug build uses an `applicationIdSuffix ".debug"` so it installs next to a release build, and screens are reached through a navigation backdoor that exists only in debug builds (an intent extra read in `src/debug`, a no-op twin in `src/release`, never a runtime flag). Capacitor's default template has neither.
+8. **Android app** (shell, subscription and store listing done, see "Android app"). Open: release on Play, Nearby plugin, `NearbyTransport`, transport interface, transport picker in Setup.
 9. Cricket and other games (Cricket, Around the Clock, Shanghai and High Score are done), statistics, history export.
 
 ## Languages (i18n)
@@ -295,7 +328,7 @@ German and English, via i18next + react-i18next, both bundled (offline, no loadi
 - Plurals use i18next's `_one`/`_other` keys with a `count` option, as in `win.stats_one`. Never build plurals by hand.
 - Starting language: the stored choice, else the first supported browser language by base code (`de-AT` → de), else English. The choice lives in `localStorage` (not IndexedDB) because it must be known before the first render.
 - A third language: add it to `LANGUAGES` in `languages.ts`, add `<code>.ts` typed as `Messages`, and register it in `resources` in `i18n.ts`. Languages with plural categories other than one/other (e.g. Polish) will need the `Messages` type loosened for `_few`/`_many` keys.
-- Store listing text and feature graphics exist in both languages too (`scripts/brand.ts`).
+- The store listing (`store-listing/`), its pictures and the privacy policy exist in both languages too.
 
 ## Conventions
 
@@ -305,5 +338,5 @@ German and English, via i18next + react-i18next, both bundled (offline, no loadi
 - Check vision changes with `pnpm test:vision`, which prints hit rate and mean position error in mm (synthetic frames only).
 - Camera access needs a secure context. On the owner's Android phone use `adb reverse` and `http://localhost:5173` (localhost counts as secure, no certificate needed; see "Testing on the owner's phone"). Other phones on the LAN use `pnpm dev:https` (self-signed via `@vitejs/plugin-basic-ssl`; accept the warning once). A locally trusted CA such as mkcert does not help here, because every phone would need the CA installed.
 - Test on the owner's Android phone before calling a milestone done. iPhone testing is batched (see "Testing without an iPhone or a dart board").
-- No analytics and no runtime network requests other than peer connections and loading the app.
+- No analytics and no runtime network requests other than peer connections and loading the app. (The Android app asks the Play Store app on the phone about the subscription.)
 - Commit small, with clear messages. Keep this file updated when an architecture decision changes.

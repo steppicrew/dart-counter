@@ -1,0 +1,31 @@
+Wirf deine Darts, und überlass deinem Handy das Rechnen. Stell es schräg zur Dartscheibe auf: Doublecheck sieht, wo jeder Dart steckt, und zählt die Punkte.
+
+AUTOMATISCH ZÄHLEN PER KAMERA
+• Ein Handy genügt: Es filmt die Scheibe und zeigt den Punktestand
+• Mehr Handys, mehr Genauigkeit: Verbinde weitere per QR-Code, sie sehen die Scheibe aus anderen Blickwinkeln
+• Findet die Scheibe von selbst und merkt, wenn du die Darts herausziehst
+• Zählt auch Fehlwürfe und Abpraller
+• Für Steeldart-Scheiben, elektronische Scheiben werden ebenfalls unterstützt
+• Ein Dart wurde falsch erkannt? Antippen und korrigieren
+
+X01, WIE DU ES SPIELST
+• 301, 501 oder 701 für bis zu 8 Spieler
+• Single oder Double In, Double, Single oder Master Out
+• Schlägt Wege zum Checkout vor und zeigt den Schnitt pro Aufnahme
+• Ein Tablet als große Anzeigetafel verbinden
+
+FUNKTIONIERT AUCH IM KELLER
+• Zum Spielen brauchst du kein Internet: Die Handys sprechen direkt miteinander, über dein WLAN oder einen Hotspot
+• iPhones können über die Web-Version als weitere Kamera mitmachen
+
+PRIVAT
+• Die Bilder werden auf deinem Handy ausgewertet und verlassen es nicht
+• Kein Konto, keine Werbung, keine Verfolgung
+
+KOSTENLOS UND ABO
+• Immer kostenlos: Punkte durch Tippen auf die Scheibe eintragen und ein Handy als weitere Kamera oder Anzeigetafel nutzen
+• Das automatische Zählen braucht ein Abo, monatlich oder jährlich, mit kostenloser Testphase. Nur das Handy, das den Punktestand führt, braucht es
+• Es verlängert sich automatisch, bis du es bei Google Play kündigst. Kündigst du in der Testphase, zahlst du nichts
+
+GUT ZU WISSEN
+Die Kamera muss schräg auf die Scheibe schauen, mit etwa 45°, denn von vorn verdeckt ein Dart seine eigene Spitze. Du brauchst einen Ständer oder ein Regal für das Handy und gleichmäßiges Licht. Keine Kamera hat immer recht: Würfe nah am Draht werden markiert, damit du nachsehen kannst.

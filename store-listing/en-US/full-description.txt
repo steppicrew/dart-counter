@@ -1,0 +1,31 @@
+Throw your darts, and let your phone do the maths. Put it at an angle to your dartboard, and Doublecheck sees where each dart lands and keeps the score.
+
+AUTOMATIC SCORING BY CAMERA
+• One phone is enough: it films the board and shows the score
+• More phones, more accuracy: connect extra phones by QR code, and they watch the board from other angles
+• Finds the board by itself and notices when you pull out the darts
+• Counts misses and bounce-outs too
+• For steel-tip boards; electronic boards are supported as well
+• A dart was read wrongly? Tap it and correct it
+
+X01 THE WAY YOU PLAY IT
+• 301, 501 or 701 for up to 8 players
+• Straight or double in; double, straight or master out
+• Suggests how to finish, shows three-dart averages
+• Connect a tablet as a big scoreboard
+
+WORKS IN THE CELLAR
+• No internet needed to play: the phones talk to each other directly over your Wi-Fi or a hotspot
+• iPhones can join as extra cameras through the web version
+
+PRIVATE BY DESIGN
+• Pictures are evaluated on your phone and never leave it
+• No account, no ads, no tracking
+
+FREE AND SUBSCRIPTION
+• Always free: scoring by tapping the board, and using a phone as an extra camera or scoreboard
+• Automatic scoring needs a subscription, monthly or yearly, with a free trial. Only the phone that keeps the score needs it
+• It renews automatically until you cancel in Google Play. If you cancel during the trial, you pay nothing
+
+GOOD TO KNOW
+The camera has to look at the board from the side, at about 45°, because from the front a dart hides its own tip. You need a stand or a shelf for the phone, and even light. No camera is always right: throws close to a wire are marked so that you can check them.
