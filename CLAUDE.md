@@ -276,7 +276,7 @@ The web app in a Capacitor shell, package `de.steppicrew.doublecheck` (permanent
 - **What a WebView lacks:** sharing and downloads (`native/share.ts`) and a reliable wake lock (`native/screen.ts`). QR codes for other devices carry `WEBSITE_URL`, because the app's own address is `https://localhost`.
 - **targetSdk stays 36** until pairing is tested with 37: from there on, Android 17 asks for a permission before an app may reach the local network.
 - **Privacy:** `scripts/privacy.ts` promises no telemetry, no backup and no server. Billing's telemetry library is therefore excluded in `build.gradle`. Check the policy with every new dependency or permission.
-- **Tested** on 2026-12-27 on the owner's phone: camera, demo purchase and live scoring of rendered pictures (injected over CDP in place of the camera). Not tested: a real board in the app, pairing two phones in the app, and a real purchase.
+- **Tested** on 2026-12-27 on the owner's phone: camera, demo purchase and live scoring of rendered pictures (injected over CDP in place of the camera). The wizard, Back, scoring in both roles and pairing with Chromium over Wi-Fi work there too, and so does buying and cancelling through Play with a test card. Not tested: a real board in the app, and pairing two phones in the app.
 
 ## Public deployment (GitHub Pages)
 
