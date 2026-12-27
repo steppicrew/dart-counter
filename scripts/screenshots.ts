@@ -65,6 +65,8 @@ const EARLY = [T20, T20, S20, T20, S20, S5, T20, T20, T20, T19, T19, S19];
 /** Anna has 60 left, so the app shows her a way to finish. */
 const LATE = [...EARLY, T20, T20, S1, T20, S20, S1];
 const WON = [...LATE, S20, D20];
+/** Cricket: Anna has closed the 20 and scores on it, Ben has closed the 19. */
+const CRICKET = [T20, S20, S19, T19, S19, S5, dart(18, 3, 60, 85), dart(17, 1, 40, -125), S1, dart(18, 1, 75, 105), dart(17, 2, 52, -158), S5];
 
 // --- the camera's pictures -------------------------------------------------------------------
 
@@ -102,7 +104,7 @@ const showPicture = (page: Page, picture: string) =>
 // --- the app ---------------------------------------------------------------------------------
 
 /** Opens the app in the given language, with a running game if there are darts. A smaller `scale` shows more of a long screen. */
-async function openApp(browser: Browser, language: Language, darts: ThrownDart[] | null, { picture, mode = 'simple', scale = 2.4 }: { picture?: string; mode?: 'simple' | 'master'; scale?: number } = {}): Promise<Page> {
+async function openApp(browser: Browser, language: Language, darts: ThrownDart[] | null, { picture, mode = 'simple', scale = 2.4, game = 'x01' }: { picture?: string; mode?: 'simple' | 'master'; scale?: number; game?: 'x01' | 'cricket' } = {}): Promise<Page> {
   const context = await browser.newContext({
     viewport: { width: WIDTH / scale, height: HEIGHT / scale },
     deviceScaleFactor: scale,
@@ -116,7 +118,8 @@ async function openApp(browser: Browser, language: Language, darts: ThrownDart[]
   if (picture) await fakeCamera(page, picture);
   await page.goto(URL);
   await page.waitForSelector('main');
-  const setup = { players: PLAYERS, startScore: 501, inRule: 'straight', outRule: 'double', mode };
+  const setup = { players: PLAYERS, startScore: 501, inRule: 'straight', outRule: 'double', mode, game };
+  const config = game === 'x01' ? setup : { game, players: PLAYERS };
   await page.evaluate(async (value) => {
     // Where idb-keyval keeps its values; the app has opened it already.
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -128,7 +131,7 @@ async function openApp(browser: Browser, language: Language, darts: ThrownDart[]
     change.objectStore('keyval').put(value, 'doublecheck.game');
     await new Promise((resolve) => { change.oncomplete = resolve; });
     db.close();
-  }, JSON.stringify({ state: { config: darts && setup, darts: darts ?? [], setup }, version: 1 }));
+  }, JSON.stringify({ state: { config: darts && config, darts: darts ?? [], setup }, version: 1 }));
   await page.reload();
   await page.waitForSelector(darts ? '.play' : '.setup');
   await page.evaluate(() => document.fonts.ready);
@@ -167,7 +170,8 @@ const APP_SCENES: Record<string, (browser: Browser, language: Language) => Promi
     return page;
   },
   '05-setup': (browser, language) => openApp(browser, language, null),
-  '06-win': (browser, language) => openApp(browser, language, WON, { scale: 2 }),
+  '06-cricket': (browser, language) => openApp(browser, language, CRICKET, { scale: 2, game: 'cricket' }),
+  '07-win': (browser, language) => openApp(browser, language, WON, { scale: 2 }),
 };
 
 // --- pictures without the app ----------------------------------------------------------------

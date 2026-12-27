@@ -14,6 +14,10 @@ X01 THE WAY YOU PLAY IT
 • Suggests how to finish, shows three-dart averages
 • A tablet as controller: big score, corrections and all cameras in one place
 
+MORE THAN X01
+• Cricket, Around the Clock, Shanghai and High Score
+• Remembers your players and your last games
+
 WORKS IN THE CELLAR
 • No internet needed to play: the phones talk to each other directly over your Wi-Fi or a hotspot
 • iPhones can join as extra cameras through the web version

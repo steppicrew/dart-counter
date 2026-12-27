@@ -14,6 +14,10 @@ X01, WIE DU ES SPIELST
 • Schlägt Wege zum Checkout vor und zeigt den Schnitt pro Aufnahme
 • Ein Tablet als Controller: großer Punktestand, Korrekturen und alle Kameras an einem Ort
 
+MEHR ALS X01
+• Cricket, Rund um die Uhr, Shanghai und High Score
+• Merkt sich deine Spieler und die letzten Spiele
+
 FUNKTIONIERT AUCH IM KELLER
 • Zum Spielen brauchst du kein Internet: Die Handys sprechen direkt miteinander, über dein WLAN oder einen Hotspot
 • iPhones können über die Web-Version als weitere Kamera mitmachen

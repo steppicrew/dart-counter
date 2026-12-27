@@ -3,6 +3,7 @@
 //
 //   pnpm play:upload                      # build-output/*.aab to the track PLAY_TRACK of .env
 //   pnpm play:upload --track alpha        # another track
+//   pnpm play:upload --promote internal --track alpha   # what is on one track to another (alpha: closed test)
 //   pnpm play:upload --draft              # leave the release as a draft; Play accepts nothing
 //                                         # else until the app was published for the first time
 //   pnpm play:upload --listing            # texts, screenshots, icon and feature graphic only
@@ -19,10 +20,10 @@ import { packageName, playApi, version, versionCode } from './store/play.ts';
 const LANGUAGES = ['en-US', 'de-DE'];
 const LIMITS = { title: 30, 'short-description': 80, 'full-description': 4000, 'release-notes': 500 };
 
-const usage = 'play-upload.ts [--track <name>] [--draft] | --listing | --status';
+const usage = 'play-upload.ts [--track <name>] [--draft] [--promote <from>] | --listing | --status';
 const args = process.argv.slice(2);
 // Anything unknown must not end in an upload.
-if (args.some((a, i) => !['--track', '--draft', '--listing', '--status'].includes(a) && args[i - 1] !== '--track')) throw new Error(usage);
+if (args.some((a, i) => !['--track', '--draft', '--promote', '--listing', '--status'].includes(a) && !['--track', '--promote'].includes(args[i - 1] ?? ''))) throw new Error(usage);
 const has = (name: string) => process.argv.includes(`--${name}`);
 const track = has('track') ? (process.argv[process.argv.indexOf('--track') + 1] ?? '') : env('PLAY_TRACK');
 
@@ -84,15 +85,27 @@ async function sendBundle(): Promise<void> {
   await play.edits.tracks.update({ ...at, track, requestBody: { track, releases: [release] } });
 }
 
+/** The release of one track, with its notes, on another track too. Returns its name. */
+async function promote(from: string): Promise<string> {
+  const { data } = await play.edits.tracks.get({ ...at, track: from });
+  const release = data.releases?.find((r) => r.status === 'completed');
+  if (!release) throw new Error(`Nothing is released on track "${from}"`);
+  const { name, versionCodes, releaseNotes } = release;
+  await play.edits.tracks.update({ ...at, track, requestBody: { track, releases: [{ name, versionCodes, releaseNotes, status: has('draft') ? 'draft' : 'completed' }] } });
+  return `${name ?? '?'} (${(versionCodes ?? []).join()})`;
+}
+
 try {
   if (has('status')) {
     await showStatus();
     await play.edits.delete(at);
   } else {
+    let sent = `${version} (${versionCode})`;
     if (has('listing')) await sendListing();
+    else if (has('promote')) sent = await promote(args[args.indexOf('--promote') + 1] ?? '');
     else await sendBundle();
     await play.edits.commit(at);
-    console.log(has('listing') ? 'Store listing sent.' : `${version} (${versionCode}) is on track "${track}"${has('draft') ? ' as a draft' : ''}.`);
+    console.log(has('listing') ? 'Store listing sent.' : `${sent} is on track "${track}"${has('draft') ? ' as a draft' : ''}.`);
   }
 } catch (e) {
   await play.edits.delete(at).catch(() => undefined);
