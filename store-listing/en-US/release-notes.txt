@@ -1,1 +1,6 @@
-First version: X01 with automatic scoring by one or more phone cameras.
+New: a wizard sets up your devices, step by step.
+The camera picture fills the screen, with the score on top.
+A controller or second screen looks after all cameras, so nobody touches the phones at the board.
+Add or remove cameras during a game.
+New games: Cricket, Around the Clock, Shanghai and High Score. Past games and saved players.
+One device with a subscription is enough for the whole group.

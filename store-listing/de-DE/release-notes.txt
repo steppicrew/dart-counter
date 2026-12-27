@@ -1,1 +1,6 @@
-Erste Version: X01 mit automatischem Zählen durch eine oder mehrere Handykameras.
+Neu: Ein Assistent richtet deine Geräte Schritt für Schritt ein.
+Das Kamerabild füllt den Bildschirm, der Spielstand liegt darüber.
+Ein Controller oder zweiter Bildschirm steuert alle Kameras, niemand muss die Handys an der Scheibe anfassen.
+Kameras auch während des Spiels hinzufügen oder entfernen.
+Neue Spiele: Cricket, Around the Clock, Shanghai und High Score. Dazu letzte Spiele und gespeicherte Spieler.
+Ein Gerät mit Abo reicht für die ganze Gruppe.
