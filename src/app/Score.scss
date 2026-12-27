@@ -9,6 +9,30 @@
   list-style: none;
 }
 
+// The score with the cogwheel beside it.
+.play-top {
+  display: flex;
+  gap: vars.$space;
+  align-items: flex-start;
+
+  .scoreboard,
+  .current-player {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.settings-button {
+  flex: none;
+  margin-left: auto;
+  min-height: 44px;
+
+  svg {
+    display: block;
+    margin: auto;
+  }
+}
+
 .scoreboard-row {
   display: flex;
   gap: vars.$space;
@@ -144,7 +168,7 @@
 }
 
 // Over the camera's picture: large enough to read from the oche.
-.current-player {
+.is-watching .current-player {
   display: flex;
   gap: vars.$space;
   align-items: baseline;

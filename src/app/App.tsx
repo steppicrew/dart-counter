@@ -5,6 +5,7 @@ import { useHostStore } from './link/hostStore.ts';
 import { JoinScreen } from './link/JoinScreen.tsx';
 import { roleIn, signalIn } from '../transport/signal.ts';
 import { PlayScreen } from './PlayScreen.tsx';
+import { useWizardBack } from './wizard/step.ts';
 import { WizardScreen } from './wizard/WizardScreen.tsx';
 import { UpdateBanner } from './UpdateBanner.tsx';
 
@@ -38,6 +39,8 @@ export function App() {
   useEffect(() => {
     if (hydrated) applyDevScreen();
   }, [hydrated]);
+
+  useWizardBack(hydrated && !joining && !game);
 
   // Wait for the saved game, so a running game doesn't flash the setup screen first.
   if (!hydrated) return null;

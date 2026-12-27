@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { Role } from '../../protocol/messages.ts';
 import { appUrl } from '../../native/platform.ts';
 import { joinUrl, type Networks, type Signal } from '../../transport/signal.ts';
+import { useBack } from '../back.ts';
 import { acceptAnswer, cancelInvite, invite, pendingNetworks } from './hostStore.ts';
 import { QrCode } from './QrCode.tsx';
 import { QrScanner } from './QrScanner.tsx';
@@ -17,6 +18,7 @@ const CONNECT_MS = 20_000;
 /** Host side: show the invitation, then scan the other device's answer. */
 export function PairDialog({ role, onConnected, onClose }: { role: Role; onConnected?: () => void; onClose: () => void }) {
   const { t } = useTranslation();
+  useBack(onClose);
   const title = t(role === 'display' ? 'link.addDisplay' : 'link.add');
   const { stream, error, open } = useCameraStream();
   const [step, setStep] = useState<Step>('intro');

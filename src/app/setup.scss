@@ -237,6 +237,11 @@ label.picker-row {
   font-size: 1.125rem;
 }
 
+.role-choice [aria-pressed='true'] {
+  border-color: vars.$color-accent;
+  background: vars.$color-accent-bg;
+}
+
 .setup-role {
   border-color: transparent;
   background: none;

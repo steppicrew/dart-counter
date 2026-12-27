@@ -14,11 +14,14 @@ import { LostDevices } from './link/LostDevices.tsx';
 import { cameraStatus, camerasOf, clearBoard, controlCamera, isControlled, listen, listenToControl, listenToDisplays, OWN_CAMERA, reportOwn, setOwnState, setWaiting, showOnDisplays, showView, useHostStore } from './link/hostStore.ts';
 import { BoardView } from './control/BoardView.tsx';
 import { GameControl } from './control/GameControl.tsx';
+import { useBack } from './back.ts';
 import { Board } from './board/Board.tsx';
 import { useGameStore } from './gameStore.ts';
 import { DarkScreen } from './DarkScreen.tsx';
 import { EndButton } from './EndButton.tsx';
 import { CurrentPlayer, Scoreboard, TurnView } from './Score.tsx';
+import { RoleChoice } from './RoleChoice.tsx';
+import { SettingsButton } from './SettingsButton.tsx';
 import { Sheet } from './Sheet.tsx';
 import { useTurn } from './useTurn.ts';
 import type { CameraView } from '../protocol/control.ts';
@@ -40,7 +43,7 @@ export function PlayScreen({ game }: { game: GameState }) {
   const darts = useGameStore((s) => s.darts);
   const checkout = useGameStore((s) => s.checkout);
   const mode = useGameStore((s) => s.setup.mode ?? 'simple');
-  const { throwDart, correct, undo, rematch, quit, setSetup } = useGameStore.getState();
+  const { throwDart, correct, undo, rematch, quit } = useGameStore.getState();
   const { turnDarts, correcting, setCorrecting, markers } = useTurn(game, darts);
   const [byHand, setByHand] = useState(false);
   const [settings, setSettings] = useState(false);
@@ -163,6 +166,8 @@ export function PlayScreen({ game }: { game: GameState }) {
   const showBoard = !watching || byHand || correcting !== null;
 
   const controlled = useHostStore(isControlled);
+  // Leaving the page would cut off the cameras. GameControl has settings of its own.
+  useBack(() => { setSettings(true); }, mode !== 'controller');
   const live = watching && !showBoard;
   const over = game.winner !== null;
 
@@ -176,7 +181,7 @@ export function PlayScreen({ game }: { game: GameState }) {
         views={views}
         isHost
         alert={<LostDevices />}
-        extra={<><CameraList /><ShareLog /></>}
+        extra={<><CameraList /><RoleChoice /><ShareLog /></>}
         onCommand={(n, command) => { onDisplay(command, n); }}
         onControl={controlCamera}
       />
@@ -185,7 +190,10 @@ export function PlayScreen({ game }: { game: GameState }) {
 
   return (
     <main className={clsx('play', watching && 'is-watching', live && 'is-live')}>
-      {live ? !over && <CurrentPlayer game={game} /> : <Scoreboard game={game} />}
+      <div className="play-top">
+        {live ? !over && <CurrentPlayer game={game} /> : <Scoreboard game={game} />}
+        <SettingsButton onClick={() => { setSettings(true); }} />
+      </div>
       <TurnView game={game} darts={darts} checkout={checkout} correcting={correcting} onSelect={setCorrecting} canMiss={watched && !waiting} />
 
       <LostDevices />
@@ -239,18 +247,16 @@ export function PlayScreen({ game }: { game: GameState }) {
         {watching && correcting === null && (
           <button type="button" onClick={() => { setByHand(!byHand); }}>{t(byHand ? 'play.toCamera' : 'play.byHand')}</button>
         )}
-        <button type="button" aria-haspopup="dialog" onClick={() => { setSettings(true); }}>{t('play.settings')}</button>
       </div>
       {live && <Scoreboard game={game} compact />}
 
       <DarkScreen allowed={live && controlled && !ownBlind && !settings && !over} />
       {settings && (
         <Sheet title={t('play.settings')} onClose={() => { setSettings(false); }}>
-          {mode === 'simple' && (
-            <button type="button" onClick={() => { setSetup({ mode: 'master' }); setSettings(false); }}>{t('camera.start')}</button>
-          )}
+          {mode === 'master' && <CameraList />}
           <div ref={setTools} className="sheet-tools" />
-          {mode === 'master' && <><CameraList /><ShareLog /></>}
+          <RoleChoice />
+          {mode === 'master' && <ShareLog />}
           <EndButton onEnd={quit} />
         </Sheet>
       )}

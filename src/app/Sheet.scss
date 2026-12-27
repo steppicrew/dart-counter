@@ -47,6 +47,22 @@
     margin: 0;
   }
 
+  fieldset {
+    margin: 0;
+    padding: 0;
+    border: none;
+  }
+
+  legend {
+    margin-bottom: vars.$space;
+    color: vars.$color-text-muted;
+  }
+
+  [aria-pressed='true'] {
+    border-color: vars.$color-accent;
+    background: vars.$color-accent-bg;
+  }
+
   .danger {
     border-color: vars.$color-danger;
     color: vars.$color-danger;

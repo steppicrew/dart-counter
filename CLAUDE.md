@@ -130,7 +130,8 @@ What a user chooses in the wizard. Use these names everywhere, in the app and wh
 ### Screens
 
 - **Wizard** (`app/wizard/`): which role this device has (see "Roles"), how to set it up, then players and rules. After a game it starts at the last step. A master camera's own camera opens with the game.
-- **Play:** while the camera scores, its picture fills the screen, with the current player and their darts on top and all scores at the bottom. Everything rarely needed is in a `Sheet` ("Settings"); `CameraPanel` puts its own buttons there through a portal (`tools`).
+- **Play:** while the camera scores, its picture fills the screen, with the current player and their darts on top and all scores at the bottom. Everything rarely needed is in a `Sheet` behind the cogwheel ("Settings"): connecting and removing cameras during a game, changing this device's role (`RoleChoice`), ending the game; `CameraPanel` puts its own buttons there through a portal (`tools`).
+- **Back** (`app/back.ts`): every wizard step, dialog and sheet calls `useBack` and so has an entry in the browser's history; in the Android app `MainActivity` passes Back on to it. During a game and on a connected camera, Back opens the settings, because leaving the page would cut the connections. Use `useBack` for every new screen or dialog that can be left.
 - **Aligning needs no hand:** a board found four times in a row in the same place starts the scoring, unless somebody touched the picture or the view is too flat.
 
 ### From picture to score
@@ -178,6 +179,7 @@ What a user chooses in the wizard. Use these names everywhere, in the app and wh
 `app/HomeScreen.tsx` is the wizard's last step and shows everything about the next game: one screen per tile of the bar at the bottom (`HOME_TABS` in `homeStore.ts`).
 
 - **Play** (`SetupScreen`) is only X01, ready to start, with the rules folded away. The other games are in **Other games** (`ModesScreen`), each with its own start button. Keep the first screen this short: new options belong in a tile.
+- **Settings** has the device's role and the connected cameras too, the same as behind the cogwheel during a game.
 - **Who plays** is set with `PlayerPicker`: all saved names with a tick for those in the next game, whichever it is. It is folded into `NextPlayers` on the screens that start a game, so that players can change between two games without leaving them, on a second screen, and is open under **Players**, the only place where names are removed. They throw in the order they were ticked. An empty string in `setup.players` is a player without a name.
 - The line under the start button names this device's role and leads back to the choice, where a second device joins.
 - The bar is not there during a game. `--bottom-bar` is its height, for whatever is fixed to the bottom.

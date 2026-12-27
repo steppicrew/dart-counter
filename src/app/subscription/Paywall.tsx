@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { parsePeriod, yearlySaving, type Plan } from '../../subscription/entitlement.ts';
 import { refreshSubscription, subscribe, useSubscription, type BuyResult } from '../../subscription/subscriptionStore.ts';
+import { useBack } from '../back.ts';
 import './subscription.scss';
 
 /** The offer for camera scoring. Closes itself once it is unlocked. */
 export function Paywall({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
+  useBack(onClose);
   const { plans, checked, busy, pending } = useSubscription();
   const [chosen, setChosen] = useState<string | null>(null);
   const [result, setResult] = useState<BuyResult | null>(null);

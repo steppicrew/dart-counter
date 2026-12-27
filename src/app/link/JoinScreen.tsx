@@ -8,6 +8,7 @@ import { splitView, ViewJoiner, type CameraControl, type CameraView } from '../.
 import type { CameraState, CameraStatus, Role, SharedGame } from '../../protocol/messages.ts';
 import { Peer } from '../../transport/peer.ts';
 import type { Signal } from '../../transport/signal.ts';
+import { useBack } from '../back.ts';
 import { CameraPanel } from '../camera/CameraPanel.tsx';
 import { EndButton } from '../EndButton.tsx';
 import { DarkScreen } from '../DarkScreen.tsx';
@@ -146,6 +147,8 @@ export function JoinScreen({ offer, invitedAs, onLeave }: { offer: Signal | null
   }, []);
 
   const display = role === 'display';
+  // Once connected, leaving means scanning both codes again: only from the settings, which ask first.
+  useBack(() => { if (step === 'linked') setSettings(true); else onLeave(); }, !(display && step === 'linked'));
   if (display && step === 'linked') {
     return (
       <DisplayScreen

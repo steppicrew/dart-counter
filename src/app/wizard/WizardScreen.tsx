@@ -12,11 +12,10 @@ import { BoardView } from '../control/BoardView.tsx';
 import { cameraStatus, controlCamera, listenToDisplays, useHostStore } from '../link/hostStore.ts';
 import { Paywall } from '../subscription/Paywall.tsx';
 import { SubscriptionLine } from '../subscription/SubscriptionLine.tsx';
-import { go, useWizard, type Step } from './step.ts';
+import { FIRST_STEP, go, useWizard } from './step.ts';
 import '../setup.scss';
 import './wizard.scss';
 
-const FIRST_STEP: Record<PlayMode, Step> = { simple: 'game', controller: 'devices', master: 'phone' };
 const MODES: PlayMode[] = ['simple', 'controller', 'master'];
 
 export function WizardScreen({ onJoin }: { onJoin: () => void }) {

@@ -5,9 +5,11 @@ import type { GameState } from '../../game/games.ts';
 import type { Dart, ThrownDart } from '../../game/x01.ts';
 import type { CameraControl, CameraView } from '../../protocol/control.ts';
 import type { Command, SharedGame } from '../../protocol/messages.ts';
+import { useBack } from '../back.ts';
 import { Board } from '../board/Board.tsx';
 import { EndButton } from '../EndButton.tsx';
 import { Scoreboard, TurnView } from '../Score.tsx';
+import { SettingsButton } from '../SettingsButton.tsx';
 import { Sheet } from '../Sheet.tsx';
 import { useTurn } from '../useTurn.ts';
 import { WinOverlay } from '../WinOverlay.tsx';
@@ -44,6 +46,9 @@ export function GameControl({ shared, game, checkout, cameras, views, alive = tr
   const { correcting, setCorrecting, markers } = useTurn(game, darts);
   const [byHand, setByHand] = useState(false);
   const [settings, setSettings] = useState(false);
+
+  // Leaving the page would cut the connections.
+  useBack(() => { setSettings(true); });
 
   const over = game.winner !== null;
   const send = (command: Command) => { onCommand(darts.length, command); };
@@ -93,7 +98,7 @@ export function GameControl({ shared, game, checkout, cameras, views, alive = tr
               {t('play.byHand')}
             </button>
           )}
-          <button type="button" aria-haspopup="dialog" onClick={() => { setSettings(true); }}>{t('play.settings')}</button>
+          <SettingsButton onClick={() => { setSettings(true); }} />
         </div>
       </div>
       <BoardView cameras={cameras} views={views} markers={markers} forceBoard={!alive || byHand || correcting !== null} onControl={onControl}>

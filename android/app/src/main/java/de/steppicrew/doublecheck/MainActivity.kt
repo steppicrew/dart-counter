@@ -3,6 +3,7 @@ package de.steppicrew.doublecheck
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
+import androidx.activity.OnBackPressedCallback
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -16,12 +17,29 @@ class MainActivity : BridgeActivity() {
         registerPlugin(SubscriptionPlugin::class.java)
         super.onCreate(savedInstanceState)
         keepClearOfSystemBars(findViewById(android.R.id.content))
+        followHistory()
         DevRoute.open(this, intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         DevRoute.open(this, intent)
+    }
+
+    /** Back goes back in the page (src/app/back.ts) and leaves the app only from its first screen. */
+    private fun followHistory() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val page = bridge?.webView
+                if (page != null && page.canGoBack()) {
+                    page.goBack()
+                    return
+                }
+                isEnabled = false
+                onBackPressedDispatcher.onBackPressed()
+                isEnabled = true
+            }
+        })
     }
 
     /**
