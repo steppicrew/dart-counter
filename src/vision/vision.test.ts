@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fieldCenter, polarToBoard, scoreAt } from '../board/geometry.ts';
 import { HANDLE_POINTS, refineHomography } from './calibration.ts';
+import { Detector } from './detector.ts';
 import { fitHomography, invert, project, viewAngleDeg, type Homography } from './homography.ts';
 import { random, randomDart, Scene, type CameraSetup, type DartPose } from './testing/render.ts';
 import { CAMERAS, Rig } from './testing/rig.ts';
@@ -142,6 +143,17 @@ describe('detector', () => {
     const rig = new Rig(cam);
     expect(rig.show([], { arm: true }, 10)).toEqual({ events: [], status: 'blocked' });
     expect(rig.show([])).toEqual({ events: [], status: 'ready' });
+  });
+
+  it.each([4, 60])('corrects an alignment that is %s mm off by itself', (off) => {
+    const scene = new Scene({ ...cam, bold: true });
+    const [a, b, c, d, e, f, g, h, i] = scene.homography;
+    const detector = new Detector([a, b, a * off + c, d, e, d * off + f, g, h, g * off + i], 'steel');
+    const blank = scene.render([]);
+    let now = scene.homography;
+    for (let t = 0; t < 8000; t += 125) now = detector.process(blank, t).homography;
+    const [is, should] = [project(now, 0, 170), project(scene.homography, 0, 170)];
+    expect(Math.hypot(is.x - should.x, is.y - should.y)).toBeLessThan(1.5);
   });
 
   it('finds the board again after the phone was nudged', () => {

@@ -27,6 +27,19 @@ describe('finds the board without help', () => {
     }
   });
 
+  it.each(Object.entries(VIEWS).filter(([, cam]) => !cam.grey))('%s, with thick wires and wide rings', (_, cam) => {
+    const scene = new Scene({ ...cam, bold: true });
+    const found = findBoard(scene.render([]));
+    expect(found?.kind).toBe('steel');
+    const back = invert(found?.h ?? scene.homography);
+    for (let deg = 0; deg < 360; deg += 45) {
+      const p = polarToBoard(150, deg);
+      const image = project(scene.homography, p.x, p.y);
+      const at = project(back, image.x, image.y);
+      expect(Math.hypot(at.x - p.x, at.y - p.y)).toBeLessThan(1.5);
+    }
+  });
+
   it('finds none in stripes or in an empty picture', () => {
     const [width, height] = [720, 1280];
     const picture = (value: (x: number, y: number) => number) => {

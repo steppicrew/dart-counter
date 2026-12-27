@@ -49,6 +49,9 @@ export function JoinScreen({ offer, onLeave }: { offer: Signal | null; onLeave: 
           if (msg.type === 'turn') setWaiting(msg.waiting);
           else if (msg.type === 'cleared') setClears((n) => n + 1);
         },
+        onTrace: (what, data) => {
+          note('own', what, data);
+        },
         onAlive: (now) => {
           setAlive(now);
           note('own', now ? 'connected to host' : 'lost host');
@@ -109,6 +112,8 @@ export function JoinScreen({ offer, onLeave }: { offer: Signal | null; onLeave: 
         <>
           <p>{t('join.showAnswer')}</p>
           <QrCode text={code} label={t('link.qr')} />
+          <p>{t('join.again')}</p>
+          <button type="button" onClick={() => { setStep('scan'); }}>{t('join.scanNew')}</button>
         </>
       )}
       {step === 'linked' && (
@@ -131,7 +136,7 @@ export function JoinScreen({ offer, onLeave }: { offer: Signal | null; onLeave: 
       )}
       {(step === 'failed' || (step === 'linked' && !alive)) && (
         <>
-          {step === 'failed' && <p className="camera-error" role="alert">{t('link.failed')}</p>}
+          {step === 'failed' && <p className="camera-error" role="alert">{t('link.noNetwork')}</p>}
           <button type="button" className="primary" onClick={() => void start(null)}>{t('join.scan')}</button>
         </>
       )}
