@@ -211,6 +211,7 @@ The owner has an Android phone, but **no iPhone and no dart board**. A contribut
 `.github/workflows/pages.yml` lints, tests, builds and publishes every push to `main` to https://steppicrew.github.io/dart-counter/. A merge to `main` is therefore a release. Nothing checks pull requests, so run lint, tests and build before merging. (Settings > Pages > Source is set to "GitHub Actions"; only a repository admin can change that.)
 
 - The site lives under `/dart-counter/`. Only the workflow passes `--base`, so dev and preview stay at `/`. Never hard-code root paths such as `/icon.svg` in TypeScript; use `import.meta.env.BASE_URL`.
+- **Test version:** the branch `next` is published at https://steppicrew.github.io/dart-counter/next/, for trying out big changes without disturbing the real one. A push to `next` runs `next.yml` on that branch, which starts `pages.yml` on `main`; that builds both, without tests for `next`. **Rebase `next` on `main` before every push**, then `git push --force-with-lease origin next`. `--mode next` gives it its own name and storage, because both share one address. Delete the branch on GitHub to take it offline (with the next deployment).
 - To check that build locally: `pnpm build --base /dart-counter/`, then `pnpm preview --base /dart-counter/ --port 5173`.
 
 ## Testing on the owner's phone

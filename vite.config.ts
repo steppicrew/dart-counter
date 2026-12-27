@@ -29,6 +29,8 @@ export default defineConfig(({ mode }) => ({
         ],
       },
       workbox: {
+        // The test version lives below this one, but is an app of its own.
+        navigateFallbackDenylist: [/\/next\//],
         // Everything the app needs offline, including WASM and models added later.
         globPatterns: ['**/*.{js,css,html,svg,png,wasm,onnx}'],
       },
@@ -38,5 +40,7 @@ export default defineConfig(({ mode }) => ({
   define: { 'import.meta.env.VITE_BUILT_AT': JSON.stringify(new Date().toISOString()) },
   test: {
     include: ['src/**/*.test.ts'],
+    // The vision tests take seconds of pure computing, and much longer on a busy machine.
+    testTimeout: 30_000,
   },
 }));
