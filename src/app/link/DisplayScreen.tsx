@@ -2,7 +2,8 @@ import { clsx } from 'clsx';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CameraError } from '../../camera/camera.ts';
-import type { ThrownDart, X01State } from '../../game/x01.ts';
+import type { GameState } from '../../game/games.ts';
+import type { ThrownDart } from '../../game/x01.ts';
 import type { Command, SharedGame } from '../../protocol/messages.ts';
 import { Board } from '../board/Board.tsx';
 import { derive } from '../gameStore.ts';
@@ -43,7 +44,7 @@ export function DisplayScreen({ shared, ...props }: Props) {
 
 function DisplayGame({ shared, game, checkout, alive, error, onCommand, onRelink, onLeave }: Omit<Props, 'shared'> & {
   shared: SharedGame;
-  game: X01State;
+  game: GameState;
   checkout: ReturnType<typeof derive>['checkout'];
 }) {
   const { t } = useTranslation();

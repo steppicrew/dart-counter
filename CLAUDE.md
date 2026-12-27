@@ -2,7 +2,7 @@
 
 "Doublecheck" is the working title of the app, used in every user-visible place (manifest, title, store listing). It is a brand name and is not translated. The GitHub repo is still called `dart-counter`.
 
-**Status, 2026-12-27.** The app is public (see "Public deployment") and does: X01 with manual scoring, live scoring with one camera, several camera phones paired by QR code, a tablet as scoreboard, steel and electronic boards, recordings and a log for finding errors. What is confirmed how:
+**Status, 2026-12-27.** The app is public (see "Public deployment") and does: X01, Around the Clock, Cricket, Shanghai and High Score with manual scoring, live scoring with one camera, several camera phones paired by QR code, a tablet as scoreboard, steel and electronic boards, recordings and a log for finding errors. What is confirmed how:
 
 - **Real board, replayed:** the two videos we have of an electronic G-40C are scored correctly (two darts, a bounce-out and a takeout; three darts of which one knocks another). So are both videos of a two-phone game (six darts, a bounce-out and two takeouts).
 - **Real steel-tip board, replayed:** five videos of a Winmau Masters Pro on a fence outdoors (2026-12-27). On the day, the app never found that board by itself, and hand alignment was up to 5 mm off. With the fixes since then it is found in nearly every frame, the darts, takeouts and three bounce-outs in the videos are scored plausibly (checked on stills), also when the picture is shifted artificially.
@@ -84,7 +84,7 @@ Coordinate system, as seen from the front of the board: origin at the bull, **+y
 src/
   app/          React screens: setup, play, joining as a camera; app/camera and app/link belong to them
   board/        Geometry + scoreAt(), electronic boards, near-wire check (pure)
-  game/         X01 (301/501, in and out rules, bust), checkout routes, autoScore, past games (pure, no DOM)
+  game/         X01 (301/501, in and out rules, bust), checkout routes, mini games, autoScore, past games (pure, no DOM)
   camera/       getUserMedia, frame grabbing, zoom, choice of camera, wake lock
   vision/       Workers: finding the board, alignment, measuring its rings, following movement, dart + tip detection
   fusion/       Host-side: group per-camera reports into one throw, combine positions (pure)
@@ -136,6 +136,14 @@ scripts/        brand.ts: icons and store graphics
 - `app/camera/AlignOverlay.tsx`: two fingers enlarge the view (a CSS transform; the frames for detection are untouched), and the camera's own zoom and the choice of camera appear where the browser offers them. The bar and the hints lie on the picture, and one finger pulls it out from under them. While scoring (`.is-live`), the picture fills the screen on the host and on camera phones, and `boardView` centres the board in the part that nothing covers. A view less than 30° off the front gets a warning, because tests lose darts there.
 - `vision/detector.ts`: warps each frame to a top view in mm (0.8 mm per pixel), waits until it is still, and compares with the last still view. Exposure changes, shadows and sub-pixel jitter are filtered out. A dart is the longest straight run across all changed pieces, because wires and same-coloured fields cut it up. The tip is the end nearer the camera, since everything above the board plane is displaced away from it. The camera therefore needs an oblique view (about 45°); straight from the front the dart hides its own tip. Known weak spot: a steel point lying along a wire of the same grey is partly lost, and the tip can be 20 mm off; a second camera angle is the real fix.
 - `vision/testing/render.ts` draws the synthetic frames. To test the whole app without a board, render a sequence to MJPEG (`yuvj420p`, or Chrome shows green) and start Chromium with `--use-fake-device-for-media-stream --use-file-for-fake-video-capture=<file>`. For several phones, use one browser context per phone and replace `getUserMedia` with a canvas stream that the test script draws on (scenes and the other phone's QR code); still call the real one too, or Chrome hides the local address.
+
+### Games
+
+`game/games.ts` puts all games behind one interface (`GameConfig`, `GameState`, `replay`, `correctDart`); screens, cameras and displays use only that and `isX01` where X01 differs. A config without `game` is X01, because games saved earlier have none.
+
+- `game/minigames.ts`: Around the Clock, Cricket, Shanghai (7 rounds) and High Score (8 rounds), for one or more players. Every turn is three darts unless the game is won (`checkout`), so takeouts and misses work as in X01.
+- If several lead after the last round, only they play on, round by round, until one is ahead.
+- To add a game: its name in `MINI_GAMES`, its rules in `replayMini`, the texts under `games` and `setup.rules`, and how the list of past games shows it (`standings`, `HistoryScreen`). The protocol checks names against `MINI_GAMES`; an older display ignores a game it doesn't know, so it keeps showing what it showed before.
 
 ### Misses, bounce-outs and busts
 
@@ -248,7 +256,7 @@ adb -s $P reverse --remove tcp:5173; adb -s $P forward --remove tcp:9333
 
 - On this phone the generic `chrome_devtools_remote` socket accepts the forward, but HTTP requests to it hang. Use the PID-specific socket shown above, and forward it again after Chrome restarts. Chrome has the owner's own tabs open, so attach only to the tab whose URL is `http://localhost:5173/`.
 - Drive and inspect the page over **CDP** from a small Node 22 script (global `WebSocket`): `Runtime.evaluate` with `returnByValue: true` for state and console checks, `Page.captureScreenshot` for the page only, and `Input.dispatchTouchEvent` for taps inside the page. CDP input goes through Chrome, not Android's input system, so the injection block doesn't apply.
-- To open a screen directly, use the **dev-only URL parameter** `?screen=setup|play|win|history` (`src/app/devNav.ts`; `play` and `win` start a demo game). It only works with `pnpm dev`: production builds drop it because `import.meta.env.DEV` is a compile-time `false` there. Check with `grep -l URLSearchParams dist/assets/*.js` (no match = gone). Navigate with `Page.navigate` or `am start`, and add a case to `devNav.ts` for every new screen.
+- To open a screen directly, use the **dev-only URL parameter** `?screen=setup|play|win|clock|cricket|shanghai|highscore|history` (`src/app/devNav.ts`; all but `setup` and `history` start a demo game). It only works with `pnpm dev`: production builds drop it because `import.meta.env.DEV` is a compile-time `false` there. Check with `grep -l URLSearchParams dist/assets/*.js` (no match = gone). Navigate with `Page.navigate` or `am start`, and add a case to `devNav.ts` for every new screen.
 - Anything outside the page needs the owner, and you must tell them exactly what to tap: "Add to Home screen", the camera permission prompt, Chrome menus, Back, turning the phone.
 - To seed state, write `localStorage` or IndexedDB with `Runtime.evaluate`, then `location.reload()`.
 - **A service worker from a `pnpm preview` run keeps controlling `localhost:5173`** and serves the old build even after you switch to `pnpm dev` on the same port. It shows up as "my change isn't there". Clear it over CDP: `navigator.serviceWorker.getRegistrations()` → `unregister()` on each, `caches.keys()` → `caches.delete()` on each, then reload.
@@ -266,7 +274,7 @@ adb -s $P reverse --remove tcp:5173; adb -s $P forward --remove tcp:9333
 6. **Multi-camera fusion** (done). Open: confirming the fixes with several real phones. Per-camera debug views were replaced by the log.
 7. **Accuracy pass** (next): use recordings and logs from real boards, measure accuracy per segment area (especially treble 20 cluster), tune. Add an ONNX tip-detection model only if classic CV is not good enough.
 8. **Android build:** Capacitor wrapper, Nearby plugin, `NearbyTransport`, transport interface, transport picker in Setup. Set this up for device testing from the start (read the global `android-device-testing` skill first): the debug build uses an `applicationIdSuffix ".debug"` so it installs next to a release build, and screens are reached through a navigation backdoor that exists only in debug builds (an intent extra read in `src/debug`, a no-op twin in `src/release`, never a runtime flag). Capacitor's default template has neither.
-9. Cricket and other games, statistics, history export.
+9. Cricket and other games (Cricket, Around the Clock, Shanghai and High Score are done), statistics, history export.
 
 ## Languages (i18n)
 

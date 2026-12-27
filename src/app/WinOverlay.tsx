@@ -1,29 +1,27 @@
 import { useTranslation } from 'react-i18next';
-import { threeDartAverage, type X01State } from '../game/x01.ts';
+import { isX01, type GameState } from '../game/games.ts';
+import { threeDartAverage } from '../game/x01.ts';
 import { formatAverage } from './format.ts';
 
 export function WinOverlay({ game, winner, onRematch, onUndo, onQuit }: {
-  game: X01State;
+  game: GameState;
   winner: number;
   onRematch: () => void;
   onUndo: () => void;
   /** Missing on a display: a new game is set up on the main phone. */
   onQuit?: () => void;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const player = game.players[winner];
   if (!player) return null;
+  // Alone, there is nobody to win against.
+  const title = !isX01(game) && game.players.length === 1 ? 'win.solo' : 'win.title';
 
   return (
     <div className="win-overlay" role="dialog" aria-modal="true" aria-labelledby="win-title">
       <div className="win-card">
-        <h2 id="win-title">{t('win.title', { name: player.name })}</h2>
-        <p>
-          {t('win.stats', {
-            count: player.dartsThrown,
-            avg: formatAverage(threeDartAverage(player, game.config.startScore), i18n.language),
-          })}
-        </p>
+        <h2 id="win-title">{t(title, { name: player.name })}</h2>
+        <p><Stats game={game} winner={winner} /></p>
         <button type="button" className="primary" onClick={onRematch}>
           {t('win.rematch')}
         </button>
@@ -38,4 +36,18 @@ export function WinOverlay({ game, winner, onRematch, onUndo, onQuit }: {
       </div>
     </div>
   );
+}
+
+function Stats({ game, winner }: { game: GameState; winner: number }) {
+  const { t, i18n } = useTranslation();
+  if (isX01(game)) {
+    const player = game.players[winner];
+    return player && t('win.stats', { count: player.dartsThrown, avg: formatAverage(threeDartAverage(player, game.config.startScore), i18n.language) });
+  }
+  const player = game.players[winner];
+  if (!player) return null;
+  const darts = t('win.darts', { count: player.dartsThrown });
+  // Alone, nobody has a number left open, so Cricket has no points.
+  const noPoints = game.config.game === 'clock' || (game.config.game === 'cricket' && game.players.length === 1);
+  return noPoints ? darts : `${t('win.points', { count: player.score })} · ${darts}`;
 }

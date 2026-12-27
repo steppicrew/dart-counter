@@ -3,13 +3,14 @@
 // A past game is kept as its config and darts, like the running one, and what the list
 // shows is worked out by replaying them.
 
-import { threeDartAverage, type Dart, type X01Config, type X01State } from './x01.ts';
+import { isX01, type GameConfig, type GameState } from './games.ts';
+import { threeDartAverage, type Dart } from './x01.ts';
 
 export interface PastGame {
   /** Milliseconds since 1970; also what identifies the game. */
   startedAt: number;
   endedAt: number;
-  config: X01Config;
+  config: GameConfig;
   darts: Dart[];
 }
 
@@ -53,22 +54,32 @@ export function toggleName(players: readonly string[], name: string, max: number
 export interface Standing {
   name: string;
   won: boolean;
-  remaining: number;
+  /** What is left in X01, else what the player has (points, or targets in Around the Clock). */
+  score: number;
   dartsThrown: number;
+  /** X01 only. */
   average: number | null;
   bestTurn: number;
 }
 
-/** The winner first, then whoever had the least left. */
-export function standings(game: X01State): Standing[] {
+/** The winner first, then whoever was closest to winning. */
+export function standings(game: GameState): Standing[] {
+  const standing = (i: number, name: string, dartsThrown: number, score: number, average: number | null): Standing => ({
+    name,
+    won: game.winner === i,
+    score,
+    dartsThrown,
+    average,
+    bestTurn: Math.max(0, ...game.turns.filter((turn) => turn.player === i).map((turn) => turn.scored)),
+  });
+  if (isX01(game)) {
+    return game.players
+      .map((p, i) => standing(i, p.name, p.dartsThrown, p.remaining, threeDartAverage(p, game.config.startScore)))
+      .sort((a, b) => Number(b.won) - Number(a.won) || a.score - b.score);
+  }
+  // In Cricket, marks decide between equal points.
   return game.players
-    .map((p, i) => ({
-      name: p.name,
-      won: game.winner === i,
-      remaining: p.remaining,
-      dartsThrown: p.dartsThrown,
-      average: threeDartAverage(p, game.config.startScore),
-      bestTurn: Math.max(0, ...game.turns.filter((turn) => turn.player === i).map((turn) => turn.scored)),
-    }))
-    .sort((a, b) => Number(b.won) - Number(a.won) || a.remaining - b.remaining);
+    .map((p, i) => ({ marks: p.marks.reduce((sum, m) => sum + m, 0), result: standing(i, p.name, p.dartsThrown, p.score, null) }))
+    .sort((a, b) => Number(b.result.won) - Number(a.result.won) || b.result.score - a.result.score || b.marks - a.marks)
+    .map(({ result }) => result);
 }

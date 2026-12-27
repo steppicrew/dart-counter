@@ -1,6 +1,8 @@
 // Messages between the host phone and the devices linked to it: cameras and displays. Pure.
 
-import { replay, type InRule, type OutRule, type ThrownDart, type X01Config } from '../game/x01.ts';
+import { replay, type GameConfig } from '../game/games.ts';
+import { MINI_GAMES } from '../game/minigames.ts';
+import type { InRule, OutRule, ThrownDart } from '../game/x01.ts';
 import type { DetectorEvent } from '../vision/detector.ts';
 
 /** What a camera reports: besides darts and takeouts, a throw that left no dart in the board. */
@@ -19,7 +21,7 @@ export interface SharedCamera {
 
 /** All a display needs to show the game: it replays the darts itself. */
 export interface SharedGame {
-  config: X01Config;
+  config: GameConfig;
   /** Only the last few have a position. */
   darts: ThrownDart[];
   /** The turn is over, but its darts are still in the board. */
@@ -128,13 +130,10 @@ export function parseMessage(text: string): ProtocolMessage | null {
 }
 
 function parseGame(g: unknown): SharedGame | null {
-  if (!isObject(g) || !isObject(g['config'])) return null;
-  const { darts, waiting, watched, blind, config } = g;
-  const { startScore, players } = config;
-  const inRule = IN_RULES.find((r) => r === config['inRule']);
-  const outRule = OUT_RULES.find((r) => r === config['outRule']);
-  if (!inRule || !outRule || !isCount(startScore, 100_000)) return null;
-  if (!Array.isArray(players) || players.length > MAX_PLAYERS || !players.every((p) => typeof p === 'string')) return null;
+  if (!isObject(g)) return null;
+  const { darts, waiting, watched, blind } = g;
+  const config = parseConfig(g['config']);
+  if (!config) return null;
   if (!Array.isArray(darts) || darts.length > MAX_DARTS) return null;
   if (typeof waiting !== 'boolean' || typeof watched !== 'boolean') return null;
   if (!Array.isArray(blind) || blind.length > 100 || !blind.every((n) => isCount(n, 1e6))) return null;
@@ -143,7 +142,7 @@ function parseGame(g: unknown): SharedGame | null {
   const parsed = darts.map(parseDart);
   if (!parsed.every((d) => d !== null)) return null;
   const game: SharedGame = {
-    config: { startScore, inRule, outRule, players: players.map((p) => p.slice(0, MAX_NAME)) },
+    config,
     darts: parsed,
     waiting,
     watched,
@@ -157,6 +156,20 @@ function parseGame(g: unknown): SharedGame | null {
     return null;
   }
   return game;
+}
+
+function parseConfig(c: unknown): GameConfig | null {
+  if (!isObject(c)) return null;
+  const { startScore, players } = c;
+  if (!Array.isArray(players) || players.length > MAX_PLAYERS || !players.every((p) => typeof p === 'string')) return null;
+  const names = players.map((p) => p.slice(0, MAX_NAME));
+  if (c['game'] !== undefined && c['game'] !== 'x01') {
+    const game = MINI_GAMES.find((name) => name === c['game']);
+    return game ? { game, players: names } : null;
+  }
+  const inRule = IN_RULES.find((r) => r === c['inRule']);
+  const outRule = OUT_RULES.find((r) => r === c['outRule']);
+  return inRule && outRule && isCount(startScore, 100_000) ? { startScore, inRule, outRule, players: names } : null;
 }
 
 function parseCameras(list: unknown): SharedCamera[] | null {

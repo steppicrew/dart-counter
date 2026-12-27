@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hasName, MAX_GAMES, putGame, putNames, standings, toggleName, type PastGame } from './history.ts';
+import { replay as replayAny } from './games.ts';
 import { replay, type Dart, type X01Config } from './x01.ts';
 
 const config: X01Config = { players: ['Anna', 'Ben', 'Cem'], startScore: 101, inRule: 'straight', outRule: 'double' };
@@ -46,9 +47,18 @@ describe('standings', () => {
   it('puts the winner first, then whoever has the least left', () => {
     const D20: Dart = { segment: 20, multiplier: 2 };
     const result = standings(replay(config, [T20, S1, D20]));
-    expect(result.map((s) => [s.name, s.won, s.remaining])).toEqual([['Anna', true, 0], ['Ben', false, 101], ['Cem', false, 101]]);
+    expect(result.map((s) => [s.name, s.won, s.score])).toEqual([['Anna', true, 0], ['Ben', false, 101], ['Cem', false, 101]]);
     expect(result[0]).toMatchObject({ dartsThrown: 3, average: 101, bestTurn: 101 });
     expect(result[1]).toMatchObject({ dartsThrown: 0, average: null, bestTurn: 0 });
+  });
+
+  it('puts the most points first in the other games, then the most marks', () => {
+    const miss: Dart = { segment: 0, multiplier: 0 };
+    const D20: Dart = { segment: 20, multiplier: 2 };
+    const highscore = standings(replayAny({ game: 'highscore', players: ['Anna', 'Ben'] }, [S1, S1, S1, T20]));
+    expect(highscore.map((s) => [s.name, s.score, s.average, s.bestTurn])).toEqual([['Ben', 60, null, 60], ['Anna', 3, null, 3]]);
+    const cricket = standings(replayAny({ game: 'cricket', players: ['Anna', 'Ben'] }, [miss, miss, miss, D20]));
+    expect(cricket.map((s) => [s.name, s.score])).toEqual([['Ben', 0], ['Anna', 0]]);
   });
 
   it('works for a game nobody finished', () => {

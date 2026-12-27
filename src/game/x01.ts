@@ -11,6 +11,8 @@ export type InRule = 'straight' | 'double';
 export type OutRule = 'straight' | 'double' | 'master';
 
 export interface X01Config {
+  /** Missing in games saved before there were others. */
+  game?: 'x01';
   startScore: number;
   players: readonly string[];
   inRule: InRule;
@@ -33,10 +35,14 @@ export interface Turn {
   /** Index of this turn's first dart in the dart list. */
   firstDart: number;
   darts: Dart[];
-  /** Points that counted this turn; 0 on a bust. */
+  /** What counted this turn, in the game's own points; 0 on a bust. */
   scored: number;
   bust: boolean;
+  /** The turn won the game before its darts were used up, or with the last of them. */
   checkout: boolean;
+}
+
+export interface X01Turn extends Turn {
   /** Remaining score of this player after the turn. */
   remaining: number;
 }
@@ -54,7 +60,7 @@ export interface X01State {
   config: X01Config;
   players: PlayerState[];
   /** Completed turns, then the turn in progress (if it has darts) last. */
-  turns: Turn[];
+  turns: X01Turn[];
   /** Player to throw the next dart. */
   current: number;
   /** Darts already thrown in the current turn (0–2 while the game runs). */
@@ -105,10 +111,10 @@ export function replay(config: X01Config, darts: readonly Dart[]): X01State {
     opened: config.inRule === 'straight',
     dartsThrown: 0,
   }));
-  const turns: Turn[] = [];
+  const turns: X01Turn[] = [];
   let current = 0;
   let winner: number | null = null;
-  let turn: Turn | null = null;
+  let turn: X01Turn | null = null;
   // Restored on a bust: the score and opened flag at the start of the turn.
   let turnStart = { remaining: config.startScore, opened: false };
 
@@ -179,24 +185,6 @@ export function threeDartAverage(player: PlayerState, startScore: number): numbe
  * The turn the player can still see and correct: the one in progress, or the one
  * that just ended if nobody has thrown since. Null before the first dart.
  */
-export function correctableTurn(state: X01State): Turn | null {
+export function correctableTurn<T extends Turn>(state: { turns: readonly T[] }): T | null {
   return state.turns.at(-1) ?? null;
-}
-
-/**
- * Replaces one dart of the correctable turn and returns the new dart list.
- *
- * A correction can end the turn earlier than before: if the new dart busts or checks
- * out, the darts after it in that turn were never thrown in this version of events
- * and are dropped. (Without this they would silently become the next player's darts.)
- */
-export function correctDart<D extends Dart>(config: X01Config, darts: readonly D[], index: number, dart: D): D[] {
-  const turn = correctableTurn(replay(config, darts));
-  if (!turn || index < turn.firstDart || index >= darts.length) {
-    throw new RangeError(`dart ${index} is not in the last turn`);
-  }
-  const upTo = [...darts.slice(0, index), dart];
-  const ended = replay(config, upTo).turns.at(-1);
-  if (ended && (ended.bust || ended.checkout)) return upTo;
-  return [...upTo, ...darts.slice(index + 1)];
 }
