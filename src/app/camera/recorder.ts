@@ -3,6 +3,8 @@
 // user shares the files.
 
 import type { BoardKind } from '../../board/electronic.ts';
+import { isNative } from '../../native/platform.ts';
+import { shareNatively } from '../../native/share.ts';
 import type { DetectorResult } from '../../vision/detector.ts';
 
 interface Entry extends DetectorResult {
@@ -68,6 +70,7 @@ export type ShareResult = 'shared' | 'cancelled' | 'failed';
  * time: many apps accept only one, or one of the two kinds.
  */
 export async function shareFile(file: File): Promise<ShareResult> {
+  if (isNative) return shareNatively(file);
   if (!('canShare' in navigator && navigator.canShare({ files: [file] }))) {
     downloadFile(file);
     return 'shared';

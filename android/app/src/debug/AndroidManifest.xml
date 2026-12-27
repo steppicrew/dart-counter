@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The debug build installs beside a release build; this name tells them apart on the home screen. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application
+        android:label="[D] Doublecheck"
+        tools:replace="android:label">
+        <activity
+            android:name=".MainActivity"
+            android:label="[D] Doublecheck"
+            tools:replace="android:label" />
+    </application>
+</manifest>

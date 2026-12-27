@@ -2,14 +2,15 @@ import { MINI_GAMES } from '../game/minigames.ts';
 import { useGameStore } from './gameStore.ts';
 import { HOME_TABS, useHomeStore } from './homeStore.ts';
 
-// Dev-only screen shortcut for testing on the phone without taps:
+// Screen shortcut for testing without taps, only in `pnpm dev` and the Android debug build
+// (there: am start -e screen play, see DevRoute.kt in android/app/src/debug):
 //   http://localhost:5173/?screen=setup | play | win | clock | cricket | shanghai | highscore | modes | history | players | settings
-// Production builds drop this: import.meta.env.DEV is a compile-time `false` there.
+// Production builds drop this: both conditions are a compile-time `false` there.
 
 const DEMO = { players: ['Anna', 'Ben'], startScore: 501, inRule: 'straight', outRule: 'double' } as const;
 
 export function applyDevScreen(): void {
-  if (!import.meta.env.DEV) return;
+  if (!import.meta.env.DEV && import.meta.env.MODE !== 'android-debug') return;
   const screen = new URLSearchParams(location.search).get('screen');
   const store = useGameStore.getState();
   const mini = MINI_GAMES.find((game) => game === screen);

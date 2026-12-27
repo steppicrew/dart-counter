@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Role } from '../../protocol/messages.ts';
+import { appUrl } from '../../native/platform.ts';
 import { joinUrl, type Networks, type Signal } from '../../transport/signal.ts';
 import { acceptAnswer, cancelInvite, invite, pendingNetworks } from './hostStore.ts';
 import { QrCode } from './QrCode.tsx';
@@ -81,7 +82,7 @@ export function PairDialog({ role, onConnected, onClose }: { role: Role; onConne
       {step === 'show' && (
         <>
           <p>{t('link.showOffer')}</p>
-          <QrCode text={joinUrl(location.origin + import.meta.env.BASE_URL, code, role)} label={t('link.qr')} />
+          <QrCode text={joinUrl(appUrl(), code, role)} label={t('link.qr')} />
           <button type="button" className="primary" onClick={() => { setStep('scan'); }}>{t('link.scanAnswer')}</button>
         </>
       )}

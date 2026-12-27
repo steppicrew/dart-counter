@@ -1,6 +1,9 @@
 // Camera access and frame grabbing. The only place that touches getUserMedia.
 
-export type CameraError = 'unsupported' | 'denied' | 'notFound' | 'failed';
+import { isNative } from '../native/platform.ts';
+import { keepScreenOn } from '../native/screen.ts';
+
+export type CameraError = 'unsupported' | 'denied' | 'deniedApp' | 'notFound' | 'failed';
 
 /** Opens the given camera, or the rear one, at up to 1080p. Rejects with a CameraFailure. */
 export async function openCamera(deviceId?: string): Promise<MediaStream> {
@@ -36,7 +39,7 @@ async function requestCamera(deviceId?: string): Promise<MediaStream> {
     const name = e instanceof Error || e instanceof DOMException ? e.name : '';
     // A remembered camera can be gone: browsers change the ids from time to time.
     if (deviceId && name !== 'NotAllowedError') return requestCamera();
-    throw new CameraFailure(name === 'NotAllowedError' ? 'denied' : name === 'NotFoundError' ? 'notFound' : 'failed');
+    throw new CameraFailure(name === 'NotAllowedError' ? (isNative ? 'deniedApp' : 'denied') : name === 'NotFoundError' ? 'notFound' : 'failed');
   }
 }
 
@@ -161,6 +164,7 @@ export class FrameGrabber {
  * the page is hidden, so it is requested again on return.
  */
 export function keepAwake(): () => void {
+  if (isNative) return keepScreenOn();
   let lock: WakeLockSentinel | null = null;
   let done = false;
   const request = async () => {

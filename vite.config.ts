@@ -2,15 +2,22 @@ import basicSsl from '@vitejs/plugin-basic-ssl';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig } from 'vitest/config';
+import { env } from './scripts/env.ts';
 
 // `pnpm dev:https` (mode "https") serves a self-signed certificate so phones on the
 // LAN get a secure context for the camera. The owner's Android phone uses
 // `adb reverse` + http://localhost instead and needs no certificate.
+//
+// Modes "android" and "android-debug" build the web part of the Android app (`pnpm android:*`)
+// into dist-android/. "android-debug" also has the screen shortcuts of src/app/devNav.ts.
 export default defineConfig(({ mode }) => ({
+  ...(mode.startsWith('android') && { build: { outDir: 'dist-android' } }),
   plugins: [
     react(),
     ...(mode === 'https' ? [basicSsl()] : []),
     VitePWA({
+      // The Android app has its files with it; a service worker would serve old ones after an update.
+      disable: mode.startsWith('android'),
       // 'prompt', not 'autoUpdate': an automatic reload mid-game would lose the score.
       registerType: 'prompt',
       includeAssets: ['icon.svg', 'favicon-32x32.png', 'apple-touch-icon-180x180.png'],
@@ -37,7 +44,14 @@ export default defineConfig(({ mode }) => ({
     }),
   ],
   // Tells which version wrote a log.
-  define: { 'import.meta.env.VITE_BUILT_AT': JSON.stringify(new Date().toISOString()) },
+  define: {
+    'import.meta.env.VITE_BUILT_AT': JSON.stringify(new Date().toISOString()),
+    // The web version finds its own address; only the Android app must be told.
+    ...(mode.startsWith('android') && {
+      'import.meta.env.VITE_WEBSITE_URL': JSON.stringify(env('WEBSITE_URL')),
+      'import.meta.env.VITE_PRIVACY_URL': JSON.stringify(env('PRIVACY_URL')),
+    }),
+  },
   test: {
     include: ['src/**/*.test.ts'],
     // The vision tests take seconds of pure computing, and much longer on a busy machine.

@@ -18,6 +18,8 @@ import { Scoreboard, TurnView } from './Score.tsx';
 import { useTurn } from './useTurn.ts';
 import type { Command } from '../protocol/messages.ts';
 import { note } from '../storage/diary.ts';
+import { useSubscription } from '../subscription/subscriptionStore.ts';
+import { LockedCamera } from './subscription/LockedCamera.tsx';
 import { ShareLog } from './ShareLog.tsx';
 import { WinOverlay } from './WinOverlay.tsx';
 import './PlayScreen.scss';
@@ -141,7 +143,10 @@ export function PlayScreen({ game }: { game: GameState }) {
   useEffect(() => () => { showOnDisplays(null); }, []);
 
   /** This phone's own camera is scoring: its picture and the buttons share the screen, without scrolling. */
+  const cameraOff = useHostStore((s) => s.ownState === 'off');
   const watching = useHostStore((s) => s.ownState !== 'off' && s.ownState !== 'align');
+  /** Checked only while the camera is off: a subscription that ends must not end a game. */
+  const locked = useSubscription((s) => !s.unlocked) && cameraOff;
   const showBoard = !watching || byHand || correcting !== null;
 
   return (
@@ -155,7 +160,7 @@ export function PlayScreen({ game }: { game: GameState }) {
         <p key={id} className="play-alert" role="alert">{t('play.cameraBlind', { name: namesOf(linked, unnamed)[id] ?? '' })}</p>
       ))}
       {linked.cameras.length > 0 && <CameraBar cameras={cameras} />}
-      <CameraPanel waiting={waiting} clears={clears} tools={more} small={showBoard} onEvent={reportOwn} onState={setOwnState} onLog={logOwn} />
+      {locked ? <LockedCamera /> : <CameraPanel waiting={waiting} clears={clears} tools={more} small={showBoard} onEvent={reportOwn} onState={setOwnState} onLog={logOwn} />}
       {(!watching || more) && <CameraList />}
       {(watched || more) && (!watching || more) && <ShareLog />}
 

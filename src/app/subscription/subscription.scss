@@ -1,0 +1,67 @@
+@use '../vars' as vars;
+
+.paywall {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: vars.$space * 2;
+  overflow: auto;
+  padding: calc(env(safe-area-inset-top) + #{vars.$space * 2}) vars.$space * 2
+    calc(env(safe-area-inset-bottom) + #{vars.$space * 2});
+  background: vars.$color-bg;
+
+  h2,
+  p,
+  ul {
+    margin: 0;
+  }
+
+  ul {
+    padding-left: vars.$space * 3;
+  }
+
+  fieldset {
+    display: flex;
+    flex-direction: column;
+    gap: vars.$space;
+    margin: 0;
+    padding: 0;
+    border: none;
+  }
+
+  legend {
+    margin-bottom: vars.$space;
+    color: vars.$color-text-muted;
+  }
+}
+
+.paywall-plan {
+  display: flex;
+  gap: vars.$space * 1.5;
+  align-items: center;
+  padding: vars.$space * 1.5;
+  border: 1px solid vars.$color-border;
+  border-radius: vars.$space;
+  background: vars.$color-surface;
+
+  &:has(input:checked) {
+    border-color: vars.$color-accent;
+    background: vars.$color-accent-bg;
+  }
+
+  small {
+    display: block;
+    color: vars.$color-text-muted;
+  }
+}
+
+.paywall-free,
+.paywall-terms {
+  color: vars.$color-text-muted;
+}
+
+.paywall-error {
+  color: vars.$color-danger;
+}

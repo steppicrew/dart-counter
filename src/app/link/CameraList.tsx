@@ -5,6 +5,8 @@ import { useShallow } from 'zustand/react/shallow';
 import { DeviceName } from './DeviceName.tsx';
 import { namesOf, renameOwn, unlink, useHostStore } from './hostStore.ts';
 import type { Role } from '../../protocol/messages.ts';
+import { useSubscription } from '../../subscription/subscriptionStore.ts';
+import { Paywall } from '../subscription/Paywall.tsx';
 import { PairDialog } from './PairDialog.tsx';
 import './link.scss';
 
@@ -14,6 +16,7 @@ export function CameraList() {
   const { ownName, cameras, displays } = useHostStore(useShallow((s) => ({ ownName: s.ownName, cameras: s.cameras, displays: s.displays })));
   const names = namesOf({ ownName, cameras, displays }, t('link.unnamed'));
   const [pairing, setPairing] = useState<Role | null>(null);
+  const unlocked = useSubscription((s) => s.unlocked);
   return (
     <section className="camera-list">
       <DeviceName name={ownName} onRename={renameOwn} />
@@ -48,7 +51,15 @@ export function CameraList() {
       <button type="button" onClick={() => { setPairing('camera'); }}>{t('link.add')}</button>
       <button type="button" onClick={() => { setPairing('display'); }}>{t('link.addDisplay')}</button>
       {/* On top of the page: beside the live picture, the buttons after it would lie over the dialog. */}
-      {pairing && createPortal(<PairDialog role={pairing} onClose={() => { setPairing(null); }} />, document.body)}
+      {pairing && createPortal(
+        // A camera needs the subscription on this phone, the one that keeps score. A display is free.
+        pairing === 'camera' && !unlocked ? (
+          <Paywall onClose={() => { if (!useSubscription.getState().unlocked) setPairing(null); }} />
+        ) : (
+          <PairDialog role={pairing} onClose={() => { setPairing(null); }} />
+        ),
+        document.body,
+      )}
     </section>
   );
 }

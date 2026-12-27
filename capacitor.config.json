@@ -1,0 +1,8 @@
+{
+  "appId": "de.steppicrew.doublecheck",
+  "appName": "Doublecheck",
+  "webDir": "dist-android",
+  "backgroundColor": "#111418",
+  "zoomEnabled": false,
+  "server": { "androidScheme": "https" }
+}

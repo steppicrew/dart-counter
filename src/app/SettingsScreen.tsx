@@ -2,7 +2,9 @@ import { useTranslation } from 'react-i18next';
 import { LanguagePicker } from './LanguagePicker.tsx';
 import { DeviceName } from './link/DeviceName.tsx';
 import { renameOwn, useHostStore } from './link/hostStore.ts';
+import { privacyUrl } from '../native/platform.ts';
 import { ShareLog } from './ShareLog.tsx';
+import { SubscriptionLine } from './subscription/SubscriptionLine.tsx';
 import './link/link.scss';
 import './SetupScreen.scss';
 
@@ -15,6 +17,8 @@ export function SettingsScreen() {
       <LanguagePicker />
       <DeviceName name={ownName} onRename={renameOwn} />
       <ShareLog />
+      <SubscriptionLine />
+      <a className="setup-privacy" href={privacyUrl()} target="_blank" rel="noreferrer">{t('setup.privacy')}</a>
     </main>
   );
 }

@@ -188,7 +188,7 @@ write(`${B}/android/README.md`, `Adaptive icon layers for the Capacitor build (m
   side-by-side debug build is unmistakable on the home screen.
 - \`ic_launcher_monochrome.svg\`: Android 13+ themed icon layer.
 
-Import with Android Studio's Image Asset tool. Regenerate with \`pnpm brand\`.
+\`pnpm brand\` renders them into \`android/app/src/{main,debug}/res\`.
 `);
 
 console.log('Rendering:');
@@ -199,6 +199,15 @@ render(square, 'public/pwa-maskable-512x512.png', 512);
 render(square, 'public/apple-touch-icon-180x180.png', 180);
 render(fav, 'public/favicon-32x32.png', 32);
 render(square, 'assets/store/play-icon-512.png', 512);
+// Android launcher icons: the layers are 108 dp, and minSdk 26 needs no other kind.
+for (const [density, px] of [['mdpi', 108], ['hdpi', 162], ['xhdpi', 216], ['xxhdpi', 324], ['xxxhdpi', 432]] as const) {
+  const layer = (source: string, build: string, name: string) => {
+    render(join(root, `${B}/android/${source}.svg`), `android/app/src/${build}/res/mipmap-${density}/${name}.png`, px);
+  };
+  layer('ic_launcher_foreground', 'main', 'ic_launcher_foreground');
+  layer('ic_launcher_foreground_debug', 'debug', 'ic_launcher_foreground');
+  layer('ic_launcher_monochrome', 'main', 'ic_launcher_monochrome');
+}
 for (const lang of ['en', 'de'] as const) {
   const p = write(`${B}/feature-graphic-${lang}.svg`, featureGraphic(lang));
   flatten(p);

@@ -7,4 +7,4 @@ Adaptive icon layers for the Capacitor build (milestone 8).
   side-by-side debug build is unmistakable on the home screen.
 - `ic_launcher_monochrome.svg`: Android 13+ themed icon layer.
 
-Import with Android Studio's Image Asset tool. Regenerate with `pnpm brand`.
+`pnpm brand` renders them into `android/app/src/{main,debug}/res`.
