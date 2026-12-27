@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { unlink, useHostStore } from './hostStore.ts';
+import { useShallow } from 'zustand/react/shallow';
+import { DeviceName } from './DeviceName.tsx';
+import { namesOf, renameOwn, unlink, useHostStore } from './hostStore.ts';
 import type { Role } from '../../protocol/messages.ts';
 import { PairDialog } from './PairDialog.tsx';
 import './link.scss';
@@ -9,21 +11,22 @@ import './link.scss';
 /** The cameras and displays linked to this phone, and the way to add another. */
 export function CameraList() {
   const { t } = useTranslation();
-  const cameras = useHostStore((s) => s.cameras);
-  const displays = useHostStore((s) => s.displays);
+  const { ownName, cameras, displays } = useHostStore(useShallow((s) => ({ ownName: s.ownName, cameras: s.cameras, displays: s.displays })));
+  const names = namesOf({ ownName, cameras, displays }, t('link.unnamed'));
   const [pairing, setPairing] = useState<Role | null>(null);
   return (
     <section className="camera-list">
+      <DeviceName name={ownName} onRename={renameOwn} />
       {cameras.map((c) => {
         const status = c.alive ? c.state : 'lost';
         return (
           <div key={c.id} className="camera-list-row">
-            <span>{t('link.cameraN', { n: c.n })}</span>
+            <span>{names[c.id]}</span>
             <span className={`camera-status is-${status}`}>{t(`link.state.${status}`)}</span>
             <button
               type="button"
               className="icon-button"
-              aria-label={t('link.remove', { n: c.n })}
+              aria-label={t('link.remove', { name: names[c.id] ?? '' })}
               onClick={() => {
                 unlink(c.id);
               }}
@@ -35,9 +38,9 @@ export function CameraList() {
       })}
       {displays.map((d) => (
         <div key={d.id} className="camera-list-row">
-          <span>{t('link.displayN', { n: d.n })}</span>
+          <span>{names[d.id]}</span>
           <span className={d.alive ? 'camera-status' : 'camera-status is-lost'}>{t(d.alive ? 'link.displayOn' : 'link.state.lost')}</span>
-          <button type="button" className="icon-button" aria-label={t('link.removeDisplay', { n: d.n })} onClick={() => { unlink(d.id); }}>
+          <button type="button" className="icon-button" aria-label={t('link.remove', { name: names[d.id] ?? '' })} onClick={() => { unlink(d.id); }}>
             ✕
           </button>
         </div>

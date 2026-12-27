@@ -27,6 +27,8 @@ export const LATE_MS = 4000;
  * somebody walking past one phone is no throw.
  */
 const MISS_WINDOW_MS = 3000;
+/** Nobody throws so soon after the darts were pulled out: what flies by then is a hand or a dart in it. */
+export const NO_MISS_MS = 5000;
 /** Darts that one camera reports within this time were found in the same picture. */
 const SAME_LOOK_MS = 100;
 /** So long after the first camera saw an empty board, the others needn't all agree. */
@@ -63,6 +65,7 @@ export class Fusion {
   private cameras = new Map<string, Camera>();
   private throws: Throw[] = [];
   private emptySince: number | null = null;
+  private clearedAt = -Infinity;
 
   setCamera(id: string, watching: boolean, busy = false): void {
     const camera = this.cameras.get(id);
@@ -125,7 +128,7 @@ export class Fusion {
       const sawDarts = [...this.cameras.values()].filter((c) => c.sawDarts).length;
       const empty = [...this.cameras.values()].filter((c) => c.empty).length;
       if (sawDarts === 0 || (now - this.emptySince >= TAKEOUT_WINDOW_MS && empty >= sawDarts)) {
-        this.clear();
+        this.clear(now);
         events.push({ type: 'takeout' });
       }
     }
@@ -146,7 +149,8 @@ export class Fusion {
   }
 
   /** The board is empty, whatever the cameras say. */
-  clear(): void {
+  clear(now: number): void {
+    this.clearedAt = now;
     this.throws = [];
     this.emptySince = null;
     // Cameras that haven't noticed yet will report a takeout nobody needs any more.
@@ -157,6 +161,7 @@ export class Fusion {
   }
 
   private addMiss(id: string, now: number): void {
+    if (now - this.clearedAt < NO_MISS_MS) return;
     // Another camera did see the dart, or saw something fly too.
     const target = this.throws.find((t) => !t.tips.has(id) && !t.misses.has(id) && now - t.since < LATE_MS);
     if (target) target.misses.add(id);

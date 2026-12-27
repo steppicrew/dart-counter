@@ -14,7 +14,7 @@ type Step = 'intro' | 'show' | 'scan' | 'connecting' | 'failed';
 const CONNECT_MS = 20_000;
 
 /** Host side: show the invitation, then scan the other device's answer. */
-export function PairDialog({ role, onClose }: { role: Role; onClose: () => void }) {
+export function PairDialog({ role, onConnected, onClose }: { role: Role; onConnected?: () => void; onClose: () => void }) {
   const { t } = useTranslation();
   const title = t(role === 'display' ? 'link.addDisplay' : 'link.add');
   const { stream, error, open } = useCameraStream();
@@ -40,7 +40,10 @@ export function PairDialog({ role, onClose }: { role: Role; onClose: () => void 
     if (!stream && !(await open())) return;
     setNetworks('unknown');
     try {
-      setCode(await invite(role, onClose));
+      setCode(await invite(role, () => {
+        onConnected?.();
+        onClose();
+      }));
       setStep('show');
     } catch {
       setNetworks('none');
