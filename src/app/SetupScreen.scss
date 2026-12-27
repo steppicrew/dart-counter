@@ -86,3 +86,33 @@
     outline: 2px solid vars.$color-text;
   }
 }
+
+.setup-hint {
+  margin: 0;
+  color: vars.$color-text-muted;
+  font-size: 0.875rem;
+}
+
+.setup-saved {
+  display: flex;
+  flex-direction: column;
+  gap: vars.$space;
+}
+
+.setup-saved-header {
+  display: flex;
+  gap: vars.$space;
+  align-items: center;
+  justify-content: space-between;
+  color: vars.$color-text-muted;
+}
+
+.player-chip {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+
+  &[aria-pressed='true'] {
+    border-color: vars.$color-accent;
+    background: vars.$color-accent-bg;
+  }
+}
