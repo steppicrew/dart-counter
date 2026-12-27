@@ -29,6 +29,8 @@ export default defineConfig(({ mode }) => ({
         ],
       },
       workbox: {
+        // The test version lives below this one, but is an app of its own.
+        navigateFallbackDenylist: [/\/next\//],
         // Everything the app needs offline, including WASM and models added later.
         globPatterns: ['**/*.{js,css,html,svg,png,wasm,onnx}'],
       },
