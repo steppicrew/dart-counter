@@ -150,7 +150,7 @@ scripts/        brand.ts: icons and store graphics
 `app/HomeScreen.tsx` shows everything outside a game: one screen per tile of the bar at the bottom (`HOME_TABS` in `homeStore.ts`).
 
 - **Play** (`SetupScreen`) is only X01, ready to start, with the rules folded away. The other games are in **Other games** (`ModesScreen`), each with its own start button. Keep the first screen this short: new options belong in a tile.
-- **Players** sets who plays the next game, whichever it is; the other screens only show the names (`NextPlayers`).
+- **Who plays** is set with `PlayerPicker`: all saved names with a tick for those in the next game, whichever it is. It is folded into `NextPlayers` on the screens that start a game, so that players can change between two games without leaving them, and is open under **Players**, the only place where names are removed. They throw in the order they were ticked. An empty string in `setup.players` is a player without a name.
 - "Join as a camera or scoreboard" stays on the first screen, because it is the first thing a second device needs.
 - The bar is not there during a game. `--bottom-bar` is its height, for whatever is fixed to the bottom.
 
@@ -170,7 +170,7 @@ Handled in `game/autoScore.ts` and `PlayScreen`:
 - `game/history.ts` (pure), `storage/history.ts`, `app/historyStore.ts`. Only on the host; displays and cameras keep nothing.
 - A past game is `{ startedAt, endedAt, config, darts }`, and the list replays it, so no result is stored. A game that can't be replayed is left out of the list, not deleted. The last 200 are kept.
 - `gameStore` saves a game the moment it is won (many close the app then) and takes it back if the last dart is undone or corrected. A game ended early is saved too, from three darts on.
-- Names typed in under Players are saved when the game starts. "Player n" is not a name.
+- A name is saved as soon as it is added. "Player n" is not a name.
 - Every change starts from what is stored (`update`), so lists that couldn't be read are never overwritten.
 
 ### Fusion on the host
