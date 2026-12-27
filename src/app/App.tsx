@@ -1,20 +1,17 @@
 import { useEffect, useState } from 'react';
 import { applyDevScreen } from './devNav.ts';
 import { useGameStore } from './gameStore.ts';
-import { HistoryScreen } from './HistoryScreen.tsx';
-import { useHistoryStore } from './historyStore.ts';
+import { HomeScreen } from './HomeScreen.tsx';
 import { JoinScreen } from './link/JoinScreen.tsx';
 import { roleIn, signalIn } from '../transport/signal.ts';
 import { PlayScreen } from './PlayScreen.tsx';
-import { SetupScreen } from './SetupScreen.tsx';
 import { UpdateBanner } from './UpdateBanner.tsx';
 
 export function App() {
   const hydrated = useGameStore((s) => s.hydrated);
   const game = useGameStore((s) => s.game);
-  const showHistory = useHistoryStore((s) => s.open);
 
-  // Opened by the host's QR code, or chosen on the setup screen.
+  // Opened by the host's QR code, or chosen on the start screen.
   const [joining, setJoining] = useState(() => roleIn(location.hash) !== null);
   const [offer] = useState(() => signalIn(location.hash));
   const [role] = useState(() => roleIn(location.hash));
@@ -43,10 +40,8 @@ export function App() {
     <JoinScreen offer={offer} invitedAs={role} onLeave={() => { setJoining(false); }} />
   ) : game ? (
     <PlayScreen game={game} />
-  ) : showHistory ? (
-    <HistoryScreen />
-  ) : (
-    <SetupScreen onJoin={() => { setJoining(true); }} />
+    ) : (
+    <HomeScreen onJoin={() => { setJoining(true); }} />
   );
   return (
     <>

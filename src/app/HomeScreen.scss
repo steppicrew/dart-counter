@@ -1,0 +1,62 @@
+@use 'vars' as vars;
+
+$bar-height: 64px;
+
+// What is fixed to the bottom of the screen, or scrolls there, has to stay clear of the bar.
+:root:has(.tab-bar) {
+  --bottom-bar: #{$bar-height};
+
+  body {
+    box-sizing: border-box; // or the bar's height is added to a full screen, which then scrolls
+    padding-bottom: calc(env(safe-area-inset-bottom) + #{$bar-height});
+  }
+}
+
+.tab-bar {
+  position: fixed;
+  inset: auto 0 0;
+  display: flex;
+  justify-content: center;
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  border-top: 1px solid vars.$color-border;
+  background: vars.$color-surface;
+
+  button {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 2px;
+    align-items: center;
+    // Long words get the room that short ones leave.
+    width: min-content;
+    max-width: 8rem;
+    height: $bar-height;
+    padding: vars.$space 2px 0;
+    border: none;
+    border-radius: 0;
+    background: none;
+    color: vars.$color-text-muted;
+    font-size: 0.6875rem;
+    line-height: 1.1;
+
+    &[aria-current] {
+      color: vars.$color-accent;
+      font-weight: 700;
+    }
+
+    &:focus-visible {
+      outline: 2px solid vars.$color-text;
+      outline-offset: -2px;
+    }
+  }
+
+  svg {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+  }
+}

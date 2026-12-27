@@ -2,7 +2,7 @@
 
 .update-banner {
   position: fixed;
-  inset: auto vars.$space * 2 calc(env(safe-area-inset-bottom) + vars.$space * 2);
+  inset: auto vars.$space * 2 calc(env(safe-area-inset-bottom) + var(--bottom-bar, 0px) + vars.$space * 2);
   display: flex;
   gap: vars.$space;
   align-items: center;

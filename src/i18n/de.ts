@@ -14,21 +14,23 @@ export const de: Messages = {
   settings: {
     language: 'Sprache',
   },
+  home: {
+    menu: 'Hauptmenü',
+    tabs: { play: 'Spiel', modes: 'Andere Modi', history: 'Letzte Spiele', players: 'Spieler', settings: 'Einstellungen' },
+  },
   setup: {
-    title: 'Neues Spiel',
     players: 'Spieler',
+    nextGame: 'Nächstes Spiel',
+    change: 'Ändern',
     playerN: 'Spieler {{n}}',
     addPlayer: 'Spieler hinzufügen',
     removePlayer: '{{name}} entfernen',
-    game: 'Spiel',
     rules: {
-      x01: 'Von den Startpunkten genau auf 0 herunterspielen.',
       clock: 'Triff der Reihe nach die 1 bis 20 und dann das Bull. Jedes Feld der Zahl zählt, und wer zuerst fertig ist, gewinnt.',
       cricket: 'Schließe 15 bis 20 und das Bull mit je drei Treffern; ein Double zählt als zwei, ein Triple als drei. Weitere Treffer bringen Punkte, bis alle die Zahl geschlossen haben. Wer alles geschlossen hat und nach Punkten nicht zurückliegt, gewinnt.',
       shanghai: 'Sieben Runden: In der ersten zählt nur die 1, in der zweiten nur die 2 und so weiter. Es gewinnen die meisten Punkte oder sofort ein Shanghai: Single, Double und Triple in einer Aufnahme.',
       highscore: 'Acht Runden, jeder Punkt zählt. Die höchste Summe gewinnt.',
     },
-    startScore: 'Startpunkte',
     inRule: 'Start',
     outRule: 'Finish',
     in: { straight: 'Single In', double: 'Double In' },
@@ -192,7 +194,6 @@ export const de: Messages = {
   },
   history: {
     title: 'Letzte Spiele',
-    back: 'Zurück',
     empty: 'Noch keine Spiele. Sie erscheinen hier, sobald eins zu Ende ist oder beendet wurde.',
     unfinished: 'Vorzeitig beendet',
     won: 'Gewonnen',

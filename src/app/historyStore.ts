@@ -3,9 +3,6 @@ import { putGame, putNames, type PastGame } from '../game/history.ts';
 import { changeHistory, keepStorage, loadHistory, type History } from '../storage/history.ts';
 
 interface HistoryStore extends History {
-  /** The list of past games is on the screen. */
-  open: boolean;
-  setOpen: (open: boolean) => void;
   load: () => Promise<void>;
   saveGame: (game: PastGame) => void;
   /** Takes back a game that turned out not to be over. */
@@ -30,8 +27,6 @@ export const useHistoryStore = create<HistoryStore>()((set, get) => {
   return {
     games: [],
     players: [],
-    open: false,
-    setOpen: (open) => { set({ open }); },
     load: async () => {
       try {
         set(await loadHistory());

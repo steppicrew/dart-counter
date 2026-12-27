@@ -12,13 +12,9 @@ import './HistoryScreen.scss';
 export function HistoryScreen() {
   const { t } = useTranslation();
   const games = useHistoryStore((s) => s.games);
-  const setOpen = useHistoryStore((s) => s.setOpen);
   return (
     <main className="history">
-      <header className="history-header">
-        <h1>{t('history.title')}</h1>
-        <button type="button" onClick={() => { setOpen(false); }}>{t('history.back')}</button>
-      </header>
+      <h1>{t('history.title')}</h1>
       {games.length === 0 && <p className="history-note">{t('history.empty')}</p>}
       <ol className="history-list">
         {games.map((game) => <HistoryEntry key={game.startedAt} past={game} />)}
