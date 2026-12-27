@@ -1,0 +1,86 @@
+@use 'vars' as vars;
+
+.history {
+  display: flex;
+  flex-direction: column;
+  gap: vars.$space * 2;
+  max-width: 32rem;
+  margin: 0 auto;
+  padding: vars.$space * 2;
+
+  ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+}
+
+.history-header {
+  display: flex;
+  gap: vars.$space;
+  align-items: center;
+  justify-content: space-between;
+
+  h1 {
+    margin: 0;
+    font-size: 1.5rem;
+  }
+}
+
+.history-note {
+  margin: 0;
+  color: vars.$color-text-muted;
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: vars.$space * 2;
+}
+
+.history-game {
+  display: flex;
+  flex-direction: column;
+  gap: vars.$space;
+  padding: vars.$space * 1.5;
+  border: 1px solid vars.$color-border;
+  border-radius: vars.$space;
+  background: vars.$color-surface;
+}
+
+.history-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 vars.$space;
+  justify-content: space-between;
+  color: vars.$color-text-muted;
+  font-size: 0.875rem;
+}
+
+.history-players {
+  display: flex;
+  flex-direction: column;
+  gap: vars.$space;
+
+  li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: vars.$space;
+  }
+
+  .is-winner .history-name,
+  .is-winner .history-result {
+    color: vars.$color-accent;
+    font-weight: 700;
+  }
+}
+
+.history-name {
+  overflow-wrap: anywhere;
+}
+
+.history-stats {
+  grid-column: 1 / -1;
+  color: vars.$color-text-muted;
+  font-size: 0.875rem;
+}
