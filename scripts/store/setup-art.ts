@@ -14,16 +14,17 @@ const MARK = '#ffd600';
 
 /** Two treble 20 and a single 20: 140. */
 const DARTS: DartPose[] = [
-  { x: -9, y: 103, leanX: -14, leanY: -22, body: [60, 62, 70], flight: [229, 57, 53], roll: 0.5 },
-  { x: 8, y: 102, leanX: 16, leanY: -26, body: [60, 62, 70], flight: [229, 57, 53], roll: 0.8 },
-  { x: 1, y: 132, leanX: 2, leanY: -14, body: [60, 62, 70], flight: [229, 57, 53], roll: 0.3 },
+  { x: -9, y: 103, leanX: -14, leanY: -4, body: [60, 62, 70], flight: [229, 57, 53], roll: 0.5 },
+  { x: 8, y: 102, leanX: 16, leanY: -6, body: [60, 62, 70], flight: [229, 57, 53], roll: 0.8 },
+  { x: 1, y: 132, leanX: 2, leanY: 2, body: [60, 62, 70], flight: [229, 57, 53], roll: 0.3 },
 ];
 export const FIELDS = ['T20', 'T20', '20'];
 export const TOTAL = 140;
 
+/** Close and well below the board, or nobody can tell whether a picture is taken from above or below. */
 const PHONES: { side: 'left' | 'right'; cam: CameraSetup }[] = [
-  { side: 'left', cam: { width: 540, height: 1080, focal: 2050, position: [-800, -260, 800] } },
-  { side: 'right', cam: { width: 540, height: 1080, focal: 1950, position: [620, -720, 760] } },
+  { side: 'left', cam: { width: 540, height: 1080, focal: 900, position: [-330, -420, 400] } },
+  { side: 'right', cam: { width: 540, height: 1080, focal: 900, position: [330, -420, 400] } },
 ];
 
 function outline(h: Homography, { width, height }: CameraSetup): string {
@@ -82,19 +83,26 @@ const tripod = (x: number, y: number) => `<g stroke="#4b545f" stroke-linecap="ro
 
 /** 1080 × 1460 px. `score` shows what was counted, between the phones. */
 export function setupArt(score: boolean): string {
-  const beam = (x: number, y: number, a: [number, number], b: [number, number], id: string) =>
-    `<path d="M${x} ${y}L${a.join(' ')}L${b.join(' ')}Z" fill="url(#${id})"/>`;
+  /** What a phone at this point sees: everything out to the numbers. */
+  const beam = (x: number, y: number, id: string) => {
+    const [cx, cy, r] = [540, 400, 300];
+    const away = Math.atan2(y - cy, x - cx);
+    const half = Math.acos(r / Math.hypot(x - cx, y - cy));
+    const edge = (w: number) => `${(cx + r * Math.cos(w)).toFixed(1)} ${(cy + r * Math.sin(w)).toFixed(1)}`;
+    return `<path d="M${x} ${y}L${edge(away - half)}A${r} ${r} 0 1 0 ${edge(away + half)}Z" fill="url(#${id})"/>`;
+  };
   return `<div class="art">
   <svg viewBox="0 0 1080 1460">
     <defs>
       <linearGradient id="barrel"><stop offset="0" stop-color="#4a4e55"/><stop offset=".45" stop-color="#d5d8dd"/><stop offset="1" stop-color="#3c4046"/></linearGradient>
       <filter id="soft"><feGaussianBlur stdDeviation="2.2"/></filter>
       <filter id="drop" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="14" stdDeviation="16" flood-opacity=".6"/></filter>
-      <linearGradient id="left" x1="0" y1="1" x2=".7" y2="0"><stop offset="0" stop-color="#81c784" stop-opacity=".62"/><stop offset="1" stop-color="#81c784" stop-opacity=".05"/></linearGradient>
-      <linearGradient id="right" x1="1" y1="1" x2=".3" y2="0"><stop offset="0" stop-color="#81c784" stop-opacity=".62"/><stop offset="1" stop-color="#81c784" stop-opacity=".05"/></linearGradient>
+      <linearGradient id="left" x1="0" y1="1" x2=".7" y2="0"><stop offset="0" stop-color="#81c784" stop-opacity=".6"/><stop offset=".4" stop-color="#81c784" stop-opacity=".13"/><stop offset="1" stop-color="#81c784" stop-opacity=".03"/></linearGradient>
+      <linearGradient id="right" x1="1" y1="1" x2=".3" y2="0"><stop offset="0" stop-color="#81c784" stop-opacity=".6"/><stop offset=".4" stop-color="#81c784" stop-opacity=".13"/><stop offset="1" stop-color="#81c784" stop-opacity=".03"/></linearGradient>
     </defs>
-    <g transform="translate(540 400) scale(1.45)"><g filter="url(#drop)">${board()}</g>${DARTS.map(dart).join('')}</g>
-    ${beam(196, 712, [245, 270], [560, 640], 'left')}${beam(880, 772, [520, 640], [835, 270], 'right')}
+    <g transform="translate(540 400) scale(1.45)"><g filter="url(#drop)">${board()}</g></g>
+    ${beam(222, 740, 'left')}${beam(858, 800, 'right')}
+    <g transform="translate(540 400) scale(1.45)">${DARTS.map(dart).join('')}</g>
     ${tripod(205, 1110)}${tripod(875, 1170)}
   </svg>
   ${PHONES.map(phone).join('')}
@@ -107,8 +115,9 @@ export const ART_STYLE = `
   .art > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
   .phone { position: absolute; width: 270px; height: 540px; padding: 11px; border-radius: 42px; background: #06070a;
     border: 3px solid #59616c; box-shadow: 0 26px 60px rgb(0 0 0 / 65%); }
-  .phone.left { left: 66px; top: 700px; transform: perspective(1300px) rotateY(24deg) rotateX(5deg) rotateZ(-3deg); }
-  .phone.right { left: 720px; top: 760px; transform: perspective(1300px) rotateY(-24deg) rotateX(5deg) rotateZ(3deg); }
+  /* Their backs, where the cameras are, point at the board: inwards and up. */
+  .phone.left { left: 66px; top: 700px; transform: perspective(1300px) rotateZ(5deg) rotateY(-28deg) rotateX(-14deg); }
+  .phone.right { left: 720px; top: 760px; transform: perspective(1300px) rotateZ(-5deg) rotateY(28deg) rotateX(-14deg); }
   .screen { position: relative; height: 100%; overflow: hidden; border-radius: 31px; }
   .screen > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .score { position: absolute; left: 380px; top: 905px; width: 320px; text-align: center; color: #fff; }
