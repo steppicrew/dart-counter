@@ -6,7 +6,9 @@
 // bump. Only the board plane is mapped correctly: the dart's body appears stretched
 // away from the camera, but its tip touches the plane and is where it should be.
 
-import { toStandard, type BoardKind } from '../board/electronic.ts';
+import { ELECTRONIC_RADII, toStandard, type BoardKind, type BoardRadii } from '../board/electronic.ts';
+import { RADII } from '../board/geometry.ts';
+import { isUncovered, measureRadii, type TopView } from './boardColours.ts';
 import { refineHomography, type Frame } from './calibration.ts';
 import { findBoard } from './findBoard.ts';
 import { invert, project, viewAngleDeg, type Homography } from './homography.ts';
@@ -172,6 +174,8 @@ type Reading =
   | { kind: 'unclear' }
   /** Only darts that were there before have moved, because one was hit by another. */
   | { kind: 'nudged' }
+  /** Darts are gone that nobody knew of: they were in the view taken for the empty board. */
+  | { kind: 'uncovered'; pixels: number[] }
   | { kind: 'takeout' } | { kind: 'removed' } | { kind: 'darts'; tips: Shape[] } | { kind: 'blocked' };
 
 export class Detector {
@@ -203,10 +207,13 @@ export class Detector {
   /** Most movement seen since the last still view. */
   private peakMotion = 0;
   private status: DetectorStatus = 'moving';
+  /** Where the wires of this very board are. */
+  private radii: BoardRadii;
 
   constructor(h: Homography, kind: BoardKind) {
     this.h = h;
     this.kind = kind;
+    this.radii = kind === 'steel' ? RADII : ELECTRONIC_RADII;
   }
 
   /** Take the next still view as the empty board. */
@@ -326,7 +333,7 @@ export class Detector {
       this.status = 'ready';
       return events;
     }
-    if (reading.kind === 'darts' || reading.kind === 'nudged' || reading.kind === 'takeout' || reading.kind === 'removed') {
+    if (reading.kind === 'darts' || reading.kind === 'nudged' || reading.kind === 'takeout' || reading.kind === 'removed' || reading.kind === 'uncovered') {
       const { pending } = this;
       const since = pending && this.changes(view.rgb, pending.view);
       const steady = since && sum(findBlobs(since)) * MM * MM < MIN_DART_MM2;
@@ -366,12 +373,18 @@ export class Detector {
         this.blockedSince = null;
         this.status = 'ready';
         return events;
+      case 'uncovered': {
+        const rgb = this.empty.rgb.slice();
+        for (const i of reading.pixels) for (let c = 0; c < 3; c++) rgb[i * 3 + c] = view.rgb[i * 3 + c] ?? 0;
+        this.empty = this.known.length === 0 ? view : makeView(rgb, this.empty.h);
+        break;
+      }
       case 'darts':
         for (const tip of reading.tips) {
           // However many there are: the host knows when a turn is over. A camera that counted
           // to three once and missed a takeout would never report anything again.
           this.known.push({ ...tip, area: this.areaOf(tip, view, this.empty) });
-          const at = toStandard(this.kind, tip.xMm, tip.yMm);
+          const at = toStandard(this.kind, tip.xMm, tip.yMm, this.radii);
           const { axisX, axisY, confidence } = tip;
           events.push({ type: 'dart', xMm: at.x, yMm: at.y, axisX, axisY, confidence });
         }
@@ -404,6 +417,12 @@ export class Detector {
    * It may have been placed by hand, or have crept away in small steps. Returns the new view.
    */
   private polish(frame: Frame, view: View, tMs: number): View {
+    const aligned = this.realign(frame, view, tMs);
+    if (this.kind === 'steel') this.radii = measureRadii(topView(aligned), this.radii);
+    return aligned;
+  }
+
+  private realign(frame: Frame, view: View, tMs: number): View {
     this.lastPolish = tMs;
     let better = refineHomography(frame, this.h, this.kind, [8, 5, 3, 3]);
     if (!better || better.quality < MIN_POLISH_QUALITY) {
@@ -487,7 +506,12 @@ export class Detector {
 
     const before = this.known.length > 0 ? this.changes(last.rgb, empty) : null;
     const { tips, rest, nudged } = findDarts(mask, blobs, this.h, this.kind, this.known, before);
-    if (this.kind === 'electronic') tips.forEach((tip, i) => (tips[i] = followSoftTip(tip, this.h, view.rgb, last.rgb)));
+    const follow = this.kind === 'electronic' ? followSoftTip : followSteelPoint;
+    tips.forEach((tip, i) => (tips[i] = follow(tip, this.h, view.rgb, last.rgb, mask)));
+    if (this.kind === 'steel' && tips.length > 0) {
+      const gone = tips.map((tip) => pixelsAlong(mask, tip)).filter((pixels) => isUncovered(topView(last), topView(view), pixels));
+      if (gone.length === tips.length) return { kind: 'uncovered', pixels: gone.flat() };
+    }
     if (tips.length === 0 && nudged && sum(rest) * MM * MM <= MAX_CLUTTER_MM2) return { kind: 'nudged' };
     if (tips.length === 0 && clutter <= MAX_CLUTTER_MM2) return { kind: 'unclear' };
     if (tips.length === 0 || tips.length > MAX_DARTS || sum(rest) * MM * MM > MAX_CLUTTER_MM2) return { kind: 'blocked' };
@@ -574,18 +598,22 @@ function shiftOnBoard(from: Homography, to: Homography): number {
   }));
 }
 
+const topView = ({ rgb }: View): TopView => ({ rgb, size: N, mm: MM });
+
 /** Strongly changed pixels within a dart's width along its line. */
-function areaAlong(mask: Uint8Array, dart: Shape): number {
+function pixelsAlong(mask: Uint8Array, dart: Shape): number[] {
   const axis = { x: dart.xMm, y: dart.yMm, dx: dart.axisX, dy: dart.axisY };
-  let area = 0;
+  const pixels: number[] = [];
   for (let i = 0; i < mask.length; i++) {
     if (mask[i] !== STRONG) continue;
     const p = toMm(i);
     const at = along(p, axis);
-    if (at >= 0 && at <= dart.lengthMm && Math.abs(across(p, axis)) < 5) area++;
+    if (at >= 0 && at <= dart.lengthMm && Math.abs(across(p, axis)) < 5) pixels.push(i);
   }
-  return area;
+  return pixels;
 }
+
+const areaAlong = (mask: Uint8Array, dart: Shape) => pixelsAlong(mask, dart).length;
 
 const sum = (blobs: Blob[]) => blobs.reduce((s, b) => s + b.area, 0);
 
@@ -1122,6 +1150,100 @@ function lastPixels(mask: Uint8Array, axis: Axis, start: number): { x: number; y
   const beside = { ...axis, x: axis.x - axis.dy * side, y: axis.y + axis.dx * side };
   for (let t = end, stop = end - 6; t > stop && t > end - 1.5; t -= MM / 2) if (onDart(mask, beside, t)) end = t;
   return { x: axis.x + axis.dx * end - axis.dy * side, y: axis.y + axis.dy * end + axis.dx * side };
+}
+
+/** Longest part of a steel point that shows, and what usually does: measured on 40 darts in a bristle board. */
+const MAX_STEEL_POINT_MM = 34;
+const STEEL_POINT_MM = 26;
+/** The barrel is wider than this, the point is not. */
+const BARREL_WIDTH_MM = 4.8;
+/** How much a point differs from a black field at least, and how much more from a light one, per grey level. */
+const FAINT_LEVEL = 7.5;
+const FAINT_SHARE = 0.17;
+/** Nothing darker than this shows a dark point. */
+const DARK = 45;
+/** On anything lighter a dark point is plain to see, and what is fainter is its shadow. */
+const LIGHT = 80;
+const CLEAR_SHARE = 0.35;
+/** The point goes on in line with the barrel. */
+const MAX_DRIFT_MM = 2;
+/** The means along the dart reach this far beyond its point. */
+const FAINT_BLUR_MM = 1.6;
+
+/**
+ * A dark steel point disappears in a black field: the mask ends where the field begins, or
+ * even at the barrel. Follow the thin line from there, by a contrast too faint for the mask.
+ * If nothing can be seen at all, the usual length is a better guess than the barrel's end.
+ */
+function followSteelPoint(tip: Shape, h: Homography, rgb: Uint8Array, ref: Uint8Array, mask: Uint8Array): Shape {
+  const gain = exposureGain(rgb, ref, 1);
+  const index = (t: number, side: number) => {
+    const col = Math.round((tip.xMm + tip.axisX * t - tip.axisY * side + HALF_MM) / MM);
+    const row = Math.round((HALF_MM - tip.yMm - tip.axisY * t - tip.axisX * side) / MM);
+    return col < 0 || row < 0 || col >= N || row >= N ? null : row * N + col;
+  };
+  /** Mean of a value along the dart, around t, beside the axis by `side`. */
+  const mean = (t: number, side: number, value: (o: number) => number) => {
+    let total = 0;
+    let n = 0;
+    for (const dt of [-1.2, -0.4, 0.4, 1.2]) {
+      const i = index(t + dt, side);
+      if (i === null) continue;
+      total += value(i * 3);
+      n++;
+    }
+    return n ? total / n : 0;
+  };
+  const grey = (o: number) => ((ref[o] ?? 0) + (ref[o + 1] ?? 0) + (ref[o + 2] ?? 0)) / 3;
+  const change = (o: number) => ((rgb[o] ?? 0) + (rgb[o + 1] ?? 0) + (rgb[o + 2] ?? 0)) / 3 / gain - grey(o);
+
+  const angle = Math.tan((Math.min(60, viewAngleDeg(h)) * Math.PI) / 180);
+  let barrel = 0;
+  for (let wide = 0; barrel < 60; barrel += MM) {
+    let width = 0;
+    for (let side = -6; side <= 6; side += MM) {
+      const i = index(barrel, side);
+      if (i !== null && mask[i]) width += MM;
+    }
+    wide = width >= BARREL_WIDTH_MM ? wide + 1 : 0;
+    if (wide === 3) break;
+  }
+  barrel = Math.max(0, barrel - 2 * MM);
+
+  let end = 0;
+  let endSide = 0;
+  for (let t = MM; t <= MAX_STEEL_POINT_MM * angle - barrel && t - end < 3; t += MM) {
+    let best = 0;
+    let at = endSide;
+    for (let side = endSide - MM; side <= endSide + MM; side += MM / 2) {
+      const value = mean(-t, side, change);
+      const beside = [mean(-t, side - 4, change), mean(-t, side + 4, change)];
+      // A line stands out on both sides; the edge of a shadow or of a wire that moved doesn't.
+      const off = value - (beside[0] ?? 0);
+      const off2 = value - (beside[1] ?? 0);
+      const contrast = off * off2 > 0 ? Math.min(Math.abs(off), Math.abs(off2)) : 0;
+      if (contrast > best) [best, at] = [contrast, side];
+    }
+    const field = mean(-t, at, grey);
+    if (best < FAINT_LEVEL + (field > LIGHT ? CLEAR_SHARE : FAINT_SHARE) * field || Math.abs(at) > MAX_DRIFT_MM) continue;
+    [end, endSide] = [t, at];
+  }
+  end = Math.max(0, end - FAINT_BLUR_MM);
+  if (end === 0) endSide = 0;
+  let { confidence } = tip;
+  const usual = STEEL_POINT_MM * angle * 0.8;
+  if (barrel + end < usual * 0.6 && mean(-end - 3, endSide, grey) < DARK) {
+    // On anything lighter it would show, so it ends before that.
+    while (barrel + end < usual && mean(-end - 3, endSide, grey) < DARK) end += MM;
+    confidence = Math.min(confidence, 0.45);
+  }
+  return {
+    ...tip,
+    confidence,
+    xMm: tip.xMm - tip.axisX * end - tip.axisY * endSide,
+    yMm: tip.yMm - tip.axisY * end + tip.axisX * endSide,
+    lengthMm: tip.lengthMm + end,
+  };
 }
 
 /** Longest part of a soft tip that sticks out of the board. */

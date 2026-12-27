@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DetectorEvent, Tip } from '../vision/detector.ts';
 import { combine } from './combine.ts';
-import { BUSY_WINDOW_MS, Fusion, LATE_MS, THROW_WINDOW_MS } from './fusion.ts';
+import { BUSY_WINDOW_MS, Fusion, LATE_MS, NO_MISS_MS, THROW_WINDOW_MS } from './fusion.ts';
 
 /** What a camera at `deg` reports of a dart at (x, y), its tip off by `along` mm on the dart's line. */
 function tip(x: number, y: number, deg: number, along = 0): Tip {
@@ -175,6 +175,15 @@ describe('Fusion', () => {
     const { fusion } = setup(2);
     fusion.setCamera('cam1', false);
     expect(fusion.report('cam0', MISS, 1000)).toEqual([MISS]);
+  });
+
+  it('ignores what flies while the darts are pulled out', () => {
+    const f = new Fusion();
+    f.setCamera('a', true);
+    f.report('a', dart(tip(0, 130, 0)), 0);
+    expect(f.report('a', TAKEOUT, 5000)).toEqual([{ type: 'takeout' }]);
+    expect(f.report('a', MISS, 5000 + NO_MISS_MS - 1)).toEqual([]);
+    expect(f.report('a', MISS, 5000 + NO_MISS_MS)).toEqual([MISS]);
   });
 
   it('counts a dart thrown soon after a miss', () => {

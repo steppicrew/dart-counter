@@ -75,10 +75,30 @@ describe('MissWatch', () => {
     expect(w.misses).toBe(1);
   });
 
+  it('counts a dart that went far past the board, but nobody who moves there', () => {
+    const w = start();
+    w.move([dart(60, 40), dart(66, 60)]);
+    w.still(15);
+    w.see('same');
+    expect(w.misses).toBe(1);
+    const slow = Array.from({ length: 12 }, (_, i) => dart(20 + i * 6, 50));
+    const large = [0, 1, 2].map((i) => ({ x: 20 + i * 6, y: 32, w: 50, h: 50 }));
+    for (const path of [slow, large]) {
+      const w = start();
+      w.move(path);
+      w.still(15);
+      // Such a short move right after it is still the same person.
+      w.move([dart(60, 40), dart(66, 60)]);
+      w.still(15);
+      w.see('same');
+      expect(w.misses).toBe(0);
+    }
+  });
+
   it('says nothing when the dart is in the board, or darts were taken out', () => {
     for (const [seen, events] of [
       ['darts', [{ type: 'dart', xMm: 0, yMm: 0, axisX: 1, axisY: 0, confidence: 1 }]],
-      ['takeout', [{ type: 'takeout' }]], ['removed', []], ['blocked', []], ['realigned', []],
+      ['takeout', [{ type: 'takeout' }]], ['removed', []], ['uncovered', []], ['blocked', []], ['realigned', []],
     ] as [DetectorResult['seen'], DetectorResult['events']][]) {
       const w = start();
       w.move(BOUNCE);
