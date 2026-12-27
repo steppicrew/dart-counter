@@ -55,7 +55,7 @@ An app that watches a dart board (steel-tip, or an electronic soft-tip board) wi
 - Image processing is **plain TypeScript in a Web Worker** (`src/vision/`), not OpenCV.js: what is needed is small, it runs in Vitest unchanged, and it saves about 10 MB of offline cache. Reconsider if the accuracy pass needs more. Later, an optional dart-tip keypoint model with **ONNX Runtime Web** (WASM / WebGPU).
 - **WebRTC DataChannels** for phone-to-phone messages. **QR codes**: generate with `qrcode`, scan with `jsqr` on every phone (Safari has no `BarcodeDetector`, and one path is easier to test).
 - Planned: **Capacitor** for the Android build, with a small custom **Kotlin plugin** wrapping Nearby Connections.
-- **IndexedDB** through `idb-keyval` for the running game, the last alignment and the log. The language is in `localStorage`.
+- **IndexedDB** through `idb-keyval` for the running game, past games, saved players, the last alignment and the log. The language is in `localStorage`.
 - **Vitest** for tests. There are no end-to-end tests in the repository; browser checks (also two contexts talking over WebRTC) were done with throwaway **Playwright** scripts, see the end of "How single-camera live mode works".
 - Package manager: `pnpm`.
 
@@ -84,13 +84,13 @@ Coordinate system, as seen from the front of the board: origin at the bull, **+y
 src/
   app/          React screens: setup, play, joining as a camera; app/camera and app/link belong to them
   board/        Geometry + scoreAt(), electronic boards, near-wire check (pure)
-  game/         X01 (301/501, in and out rules, bust), checkout routes, autoScore (pure, no DOM)
+  game/         X01 (301/501, in and out rules, bust), checkout routes, autoScore, past games (pure, no DOM)
   camera/       getUserMedia, frame grabbing, zoom, choice of camera, wake lock
   vision/       Workers: finding the board, alignment, following movement, dart + tip detection
   fusion/       Host-side: group per-camera reports into one throw, combine positions (pure)
   transport/    WebRTC peer and the QR code's content
   protocol/     Message types and their validation
-  storage/      IndexedDB: game, alignment, log
+  storage/      IndexedDB: game, past games and players, alignment, log
   i18n/         German and English
 scripts/        brand.ts: icons and store graphics
 ```
@@ -144,6 +144,14 @@ Handled in `game/autoScore.ts` and `PlayScreen`:
 - **Bust or checkout:** the turn is over after one, two or three darts. Never fill it with misses. Darts still thrown before the takeout are ignored, so they don't go to the next player.
 - **A dart falls out by itself:** not a takeout, because no hand was in the picture (`HAND_SHARE` in the detector). The turn goes on. The dart keeps its score until the player corrects it.
 - Three darts entered by hand leave the cameras waiting for a takeout they may never see: "Darts are out, next player" (`play.boardCleared`) is the way out.
+
+### Past games and saved players
+
+- `game/history.ts` (pure), `storage/history.ts`, `app/historyStore.ts`. Only on the host; displays and cameras keep nothing.
+- A past game is `{ startedAt, endedAt, config, darts }`, and the list replays it, so no result is stored. A game that can't be replayed is left out of the list, not deleted. The last 200 are kept.
+- `gameStore` saves a game the moment it is won (many close the app then) and takes it back if the last dart is undone or corrected. A game ended early is saved too, from three darts on.
+- Names typed in on the setup screen are saved when the game starts. "Player n" is not a name.
+- Every change starts from what is stored (`update`), so lists that couldn't be read are never overwritten.
 
 ### Fusion on the host
 
@@ -235,7 +243,7 @@ adb -s $P reverse --remove tcp:5173; adb -s $P forward --remove tcp:9333
 
 - On this phone the generic `chrome_devtools_remote` socket accepts the forward, but HTTP requests to it hang. Use the PID-specific socket shown above, and forward it again after Chrome restarts. Chrome has the owner's own tabs open, so attach only to the tab whose URL is `http://localhost:5173/`.
 - Drive and inspect the page over **CDP** from a small Node 22 script (global `WebSocket`): `Runtime.evaluate` with `returnByValue: true` for state and console checks, `Page.captureScreenshot` for the page only, and `Input.dispatchTouchEvent` for taps inside the page. CDP input goes through Chrome, not Android's input system, so the injection block doesn't apply.
-- To open a screen directly, use the **dev-only URL parameter** `?screen=setup|play|win` (`src/app/devNav.ts`; `play` and `win` start a demo game). It only works with `pnpm dev`: production builds drop it because `import.meta.env.DEV` is a compile-time `false` there. Check with `grep -l URLSearchParams dist/assets/*.js` (no match = gone). Navigate with `Page.navigate` or `am start`, and add a case to `devNav.ts` for every new screen.
+- To open a screen directly, use the **dev-only URL parameter** `?screen=setup|play|win|history` (`src/app/devNav.ts`; `play` and `win` start a demo game). It only works with `pnpm dev`: production builds drop it because `import.meta.env.DEV` is a compile-time `false` there. Check with `grep -l URLSearchParams dist/assets/*.js` (no match = gone). Navigate with `Page.navigate` or `am start`, and add a case to `devNav.ts` for every new screen.
 - Anything outside the page needs the owner, and you must tell them exactly what to tap: "Add to Home screen", the camera permission prompt, Chrome menus, Back, turning the phone.
 - To seed state, write `localStorage` or IndexedDB with `Runtime.evaluate`, then `location.reload()`.
 - **A service worker from a `pnpm preview` run keeps controlling `localhost:5173`** and serves the old build even after you switch to `pnpm dev` on the same port. It shows up as "my change isn't there". Clear it over CDP: `navigator.serviceWorker.getRegistrations()` → `unregister()` on each, `caches.keys()` → `caches.delete()` on each, then reload.
