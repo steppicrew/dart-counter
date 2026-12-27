@@ -28,7 +28,7 @@ import type { CameraView } from '../protocol/control.ts';
 import type { Command, SharedGame } from '../protocol/messages.ts';
 import { note } from '../storage/diary.ts';
 import { useSubscription } from '../subscription/subscriptionStore.ts';
-import { LockedCamera } from './subscription/LockedCamera.tsx';
+import { LockNotice } from './subscription/LockNotice.tsx';
 import { ShareLog } from './ShareLog.tsx';
 import { WinOverlay } from './WinOverlay.tsx';
 import './PlayScreen.scss';
@@ -141,7 +141,8 @@ export function PlayScreen({ game }: { game: GameState }) {
   const linked = useMemo(() => cameraStatus(devices).filter((c) => c.n !== 0), [devices]);
   const unnamed = t('link.unnamed');
   const cameras = useMemo(() => camerasOf(devices, unnamed), [devices, unnamed]);
-  const watched = useHostStore((s) => s.ownState !== 'off' || s.cameras.some((c) => c.alive));
+  const unlocked = useSubscription((s) => s.unlocked);
+  const watched = useHostStore((s) => s.ownState !== 'off' || s.cameras.some((c) => c.alive)) && unlocked;
 
   const shared = useMemo((): SharedGame => {
     // The older darts only matter for the score.
@@ -159,10 +160,8 @@ export function PlayScreen({ game }: { game: GameState }) {
   useEffect(() => () => { showOnDisplays(null); }, []);
 
   /** This phone's own camera is scoring: its picture and the buttons share the screen, without scrolling. */
-  const cameraOff = useHostStore((s) => s.ownState === 'off');
   const watching = useHostStore((s) => s.ownState !== 'off' && s.ownState !== 'align');
-  /** Checked only while the camera is off: a subscription that ends must not end a game. */
-  const locked = useSubscription((s) => !s.unlocked) && cameraOff;
+  const locked = !unlocked;
   const showBoard = !watching || byHand || correcting !== null;
 
   const controlled = useHostStore(isControlled);
@@ -180,7 +179,7 @@ export function PlayScreen({ game }: { game: GameState }) {
         cameras={linked}
         views={views}
         isHost
-        alert={<LostDevices />}
+        alert={<>{devices.cameras.length > 0 && <LockNotice />}<LostDevices /></>}
         extra={<><CameraList /><RoleChoice /><ShareLog /></>}
         onCommand={(n, command) => { onDisplay(command, n); }}
         onControl={controlCamera}
@@ -204,7 +203,7 @@ export function PlayScreen({ game }: { game: GameState }) {
       {/* Else the tabs above the board show them. */}
       {live && devices.cameras.length > 0 && <CameraBar cameras={cameras} />}
       {mode === 'master' && (locked ? (
-        <LockedCamera />
+        <section className="camera is-off"><LockNotice /></section>
       ) : (
         <CameraPanel
           autoStart

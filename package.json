@@ -19,6 +19,7 @@
     "test:vision": "VITE_VISION_DARTS=100 vitest run src/vision src/fusion --disable-console-intercept",
     "test:watch": "vitest",
     "brand": "node scripts/brand.ts",
+    "pass": "node scripts/pass.ts",
     "privacy": "node scripts/privacy.ts",
     "play:upload": "node scripts/play-upload.ts",
     "play:subscription": "node scripts/play-subscription.ts",

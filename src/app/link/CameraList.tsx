@@ -5,8 +5,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { DeviceName } from './DeviceName.tsx';
 import { namesOf, renameOwn, unlink, useHostStore } from './hostStore.ts';
 import type { Role } from '../../protocol/messages.ts';
-import { useSubscription } from '../../subscription/subscriptionStore.ts';
-import { Paywall } from '../subscription/Paywall.tsx';
+import { LockNotice } from '../subscription/LockNotice.tsx';
 import { PairDialog } from './PairDialog.tsx';
 import './link.scss';
 
@@ -16,9 +15,10 @@ export function CameraList({ screens = true }: { screens?: boolean }) {
   const { ownName, cameras, displays } = useHostStore(useShallow((s) => ({ ownName: s.ownName, cameras: s.cameras, displays: s.displays })));
   const names = namesOf({ ownName, cameras, displays }, t('link.unnamed'));
   const [pairing, setPairing] = useState<Role | null>(null);
-  const unlocked = useSubscription((s) => s.unlocked);
   return (
     <section className="camera-list">
+      {/* Connecting is free: the device with the subscription may be the one that is connected. */}
+      <LockNotice />
       <DeviceName name={ownName} onRename={renameOwn} />
       {cameras.map((c) => {
         const status = c.alive ? c.state : 'lost';
@@ -52,12 +52,7 @@ export function CameraList({ screens = true }: { screens?: boolean }) {
       {screens && <button type="button" onClick={() => { setPairing('display'); }}>{t('link.addDisplay')}</button>}
       {/* On top of the page: beside the live picture, the buttons after it would lie over the dialog. */}
       {pairing && createPortal(
-        // A camera needs the subscription on this phone, the one that keeps score. A display is free.
-        pairing === 'camera' && !unlocked ? (
-          <Paywall onClose={() => { if (!useSubscription.getState().unlocked) setPairing(null); }} />
-        ) : (
-          <PairDialog role={pairing} onClose={() => { setPairing(null); }} />
-        ),
+        <PairDialog role={pairing} onClose={() => { setPairing(null); }} />,
         document.body,
       )}
     </section>

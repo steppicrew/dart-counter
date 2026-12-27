@@ -65,3 +65,27 @@
 .paywall-error {
   color: vars.$color-danger;
 }
+
+.lock-notice {
+  display: grid;
+  gap: vars.$space;
+  padding: vars.$space * 1.5;
+  border: 1px solid vars.$color-accent;
+  border-radius: vars.$space;
+  background: vars.$color-accent-bg;
+
+  p {
+    margin: 0;
+  }
+}
+
+.pass-form {
+  display: grid;
+  gap: vars.$space;
+
+  label {
+    display: grid;
+    gap: vars.$space * 0.5;
+    color: vars.$color-text-muted;
+  }
+}

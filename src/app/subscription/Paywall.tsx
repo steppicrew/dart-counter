@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { parsePeriod, yearlySaving, type Plan } from '../../subscription/entitlement.ts';
 import { refreshSubscription, subscribe, useSubscription, type BuyResult } from '../../subscription/subscriptionStore.ts';
 import { useBack } from '../back.ts';
+import { isNative } from '../../native/platform.ts';
+import { PassForm } from './PassForm.tsx';
 import './subscription.scss';
 
 /** The offer for camera scoring. Closes itself once it is unlocked. */
@@ -34,38 +36,46 @@ export function Paywall({ onClose }: { onClose: () => void }) {
       </ul>
       <p className="paywall-free">{t('subscription.free')}</p>
 
-      {plan && (
+      <p>{t('subscription.oneIsEnough')}</p>
+
+      {isNative ? (
         <>
-          <fieldset>
-            <legend>{t('subscription.choose')}</legend>
-            {plans.map((p) => (
-              <label key={p.id} className="paywall-plan">
-                <input type="radio" name="plan" checked={p.id === plan.id} onChange={() => { setChosen(p.id); }} />
-                <span>
-                  <PlanPrice plan={p} />
-                  {p.period === 'P1Y' && saving !== null && <small>{t('subscription.saving', { percent: saving })}</small>}
-                </span>
-              </label>
-            ))}
-          </fieldset>
-          <button type="button" className="primary" disabled={busy || pending} onClick={() => void buy(plan.id)}>
-            {t(plan.trial ? 'subscription.startTrial' : 'subscription.subscribe')}
+          {plan && (
+            <>
+              <fieldset>
+                <legend>{t('subscription.choose')}</legend>
+                {plans.map((p) => (
+                  <label key={p.id} className="paywall-plan">
+                    <input type="radio" name="plan" checked={p.id === plan.id} onChange={() => { setChosen(p.id); }} />
+                    <span>
+                      <PlanPrice plan={p} />
+                      {p.period === 'P1Y' && saving !== null && <small>{t('subscription.saving', { percent: saving })}</small>}
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+              <button type="button" className="primary" disabled={busy || pending} onClick={() => void buy(plan.id)}>
+                {t(plan.trial ? 'subscription.startTrial' : 'subscription.subscribe')}
+              </button>
+              <PlanTerms plan={plan} />
+            </>
+          )}
+          {!plan && <p role="status">{t(checked ? 'subscription.unavailable' : 'subscription.loading')}</p>}
+
+          {pending && <p role="status">{t('subscription.pending')}</p>}
+          {result === 'error' && <p className="paywall-error" role="alert">{t('subscription.failed')}</p>}
+
+          <button type="button" disabled={busy} onClick={() => {
+            void refreshSubscription().then(() => {
+              if (useSubscription.getState().unlocked) onClose();
+            });
+          }}>
+            {t('subscription.restore')}
           </button>
-          <PlanTerms plan={plan} />
         </>
+      ) : (
+        <PassForm onDone={onClose} />
       )}
-      {!plan && <p role="status">{t(checked ? 'subscription.unavailable' : 'subscription.loading')}</p>}
-
-      {pending && <p role="status">{t('subscription.pending')}</p>}
-      {result === 'error' && <p className="paywall-error" role="alert">{t('subscription.failed')}</p>}
-
-      <button type="button" disabled={busy} onClick={() => {
-        void refreshSubscription().then(() => {
-          if (useSubscription.getState().unlocked) onClose();
-        });
-      }}>
-        {t('subscription.restore')}
-      </button>
       <button type="button" onClick={onClose}>{t('subscription.close')}</button>
     </div>
   );

@@ -3,6 +3,7 @@ import { applyDevScreen } from './devNav.ts';
 import { useGameStore } from './gameStore.ts';
 import { useHostStore } from './link/hostStore.ts';
 import { JoinScreen } from './link/JoinScreen.tsx';
+import { PASS_LINK } from '../subscription/pass.ts';
 import { roleIn, signalIn } from '../transport/signal.ts';
 import { PlayScreen } from './PlayScreen.tsx';
 import { useWizardBack } from './wizard/step.ts';
@@ -23,7 +24,7 @@ export function App() {
     if (location.hash) history.replaceState(null, '', location.pathname + location.search);
     // Same page, already open, when the QR code is scanned with the phone's camera app.
     const onHash = () => {
-      if (roleIn(location.hash)) location.reload();
+      if (roleIn(location.hash) || location.hash.includes(PASS_LINK)) location.reload();
     };
     window.addEventListener('hashchange', onHash);
     return () => {

@@ -97,8 +97,18 @@
   text-align: center;
 }
 
-// Cricket's marks get a line of their own on a phone.
+// On a phone the name comes first, and Cricket's marks get a line of their own.
 @media (max-width: 699px) {
+  .display .scoreboard-row:not(:has(.marks)) {
+    .scoreboard-name {
+      font-size: clamp(1.25rem, 16dvh / var(--players), 1.75rem);
+    }
+
+    .scoreboard-remaining {
+      font-size: clamp(1.75rem, 30dvh / var(--players), 4.5rem);
+    }
+  }
+
   .display .scoreboard-row:has(.marks) {
     flex-wrap: wrap;
 

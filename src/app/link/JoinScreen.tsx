@@ -6,6 +6,7 @@ import { deviceId, readDeviceName, saveDeviceName } from '../../storage/device.t
 import { compact, note } from '../../storage/diary.ts';
 import { splitView, ViewJoiner, type CameraControl, type CameraView } from '../../protocol/control.ts';
 import type { CameraState, CameraStatus, Role, SharedGame } from '../../protocol/messages.ts';
+import { useSubscription } from '../../subscription/subscriptionStore.ts';
 import { Peer } from '../../transport/peer.ts';
 import type { Signal } from '../../transport/signal.ts';
 import { useBack } from '../back.ts';
@@ -110,6 +111,12 @@ export function JoinScreen({ offer, invitedAs, onLeave }: { offer: Signal | null
       joining.current = false;
     }
   };
+
+  // One subscription is enough for all devices, wherever it is.
+  const unlocks = useSubscription((s) => s.own);
+  useEffect(() => {
+    if (alive && unlocks) peerRef.current?.send({ v: 1, type: 'unlock' });
+  }, [alive, unlocks]);
 
   const start = async (signal: Signal | null) => {
     // Before joining: see Peer for why the camera must be on.

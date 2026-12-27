@@ -5,16 +5,21 @@ import { isNative } from '../../native/platform.ts';
 import { manageSubscription, useSubscription } from '../../subscription/subscriptionStore.ts';
 import { Paywall } from './Paywall.tsx';
 
-/** On the setup screen of the Android app: the offer, or the way to cancel. */
+/** On the first screen: the offer, or what this device has and, in the Android app, the way to cancel. */
 export function SubscriptionLine() {
-  const { t } = useTranslation();
-  const unlocked = useSubscription((s) => s.unlocked);
+  const { t, i18n } = useTranslation();
+  const { own, pass } = useSubscription();
   const [offer, setOffer] = useState(false);
-  if (!isNative) return null;
+  if (pass) {
+    // Noon, or the time zone may turn it into the day before.
+    const until = pass.until && new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }).format(new Date(`${pass.until}T12:00`));
+    return <p className="setup-tagline">{until ? t('subscription.passUntil', { name: pass.name, until }) : t('subscription.passFor', { name: pass.name })}</p>;
+  }
+  if (own && !isNative) return null;
   return (
     <>
-      <button type="button" onClick={() => { if (unlocked) manageSubscription(); else setOffer(true); }}>
-        {t(unlocked ? 'subscription.manage' : 'subscription.title')}
+      <button type="button" onClick={() => { if (own) manageSubscription(); else setOffer(true); }}>
+        {t(own ? 'subscription.manage' : 'subscription.title')}
       </button>
       {offer && createPortal(<Paywall onClose={() => { setOffer(false); }} />, document.body)}
     </>

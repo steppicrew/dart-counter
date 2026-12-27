@@ -54,6 +54,8 @@ export type ProtocolMessage =
   | { v: 1; type: 'ping' }
   /** Camera or display → host: what it is called. The id stays the same when it is paired again. */
   | { v: 1; type: 'device'; id: string; name: string }
+  /** Camera or display → host: it has a subscription or a pass, which counts for all. */
+  | { v: 1; type: 'unlock' }
   /** Camera → host. */
   | { v: 1; type: 'state'; state: CameraState }
   | { v: 1; type: 'event'; event: CameraEvent }
@@ -113,6 +115,8 @@ export function parseMessage(text: string): ProtocolMessage | null {
       return { v: 1, type: 'ping' };
     case 'cleared':
       return { v: 1, type: 'cleared' };
+    case 'unlock':
+      return { v: 1, type: 'unlock' };
     case 'device': {
       const { id, name } = m;
       if (typeof id !== 'string' || typeof name !== 'string' || !name || id.length > MAX_NAME) return null;

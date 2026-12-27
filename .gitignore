@@ -13,3 +13,4 @@ coverage/
 *.jks
 *.keystore
 *.p12
+*.pem

@@ -32,11 +32,12 @@ pnpm brand               # regenerate the icons for web, Android and Play (needs
 pnpm privacy             # regenerate public/privacy/ after a change to scripts/privacy.ts or CONTACT_EMAIL
 pnpm android debug       # build-output/…-debug.apk; also: apk, bundle (signed release). Needs .env
 pnpm screenshots         # store screenshots and feature graphics (--scene 02-live --lang de for some)
+pnpm pass <name>         # a free pass for the web version, see "Android app"; send the link privately
 pnpm play:upload --status        # what Play holds. Without --status: uploads; see the script's header
 pnpm play:subscription --dry-run # the subscription's prices and trial from .env; without --dry-run: sends them
 ```
 
-Everything configurable (toolchain, addresses, prices, signing, Play access) is in `.env`, documented in `.env.example`. **This repository is public:** `.env` and key files are ignored, never commit them or print their values. The web build needs no `.env`.
+Everything configurable (toolchain, addresses, prices, signing, Play access) is in `.env`, documented in `.env.example`. **This repository is public, but not open source** (`LICENSE`): all rights are with Stephan Hantigk and zissis2019. `.env` and key files are ignored, never commit them or print their values. The web build needs no `.env`.
 
 Run `pnpm lint`, `pnpm test` and `pnpm build` before every commit. TypeScript stays on 6.0 until typescript-eslint supports 7. New dependencies with install scripts must be approved or denied in `pnpm-workspace.yaml` (`allowBuilds`), or `pnpm add` fails.
 
@@ -225,7 +226,7 @@ Today there is one implementation, `Peer` in `transport/peer.ts`: one WebRTC con
 - `webrtc`: default, works in the PWA on Android and iPhone, and mixed.
 - `nearby`: only available in the Capacitor Android build. Feature-detect with `Capacitor.isNativePlatform()` and the plugin's presence.
 
-Messages are small JSON (a few hundred bytes per throw), with a `v` protocol version field. Types: `ping`, `device` (camera or display to host: its name), `state`, `event`, `log` (camera to host), `view` (camera to host to display), `turn`, `cleared` and `controlled` (host to camera), `control` (display to host to camera), `cameras` (host to display), `game` (host to display, up to some 10 kB in a long game, with player names) and `command` (display to host). Unknown messages are ignored, so an older version keeps working when a type is added. Pictures are only sent when a display asks for them (`view`), and only between linked devices; the privacy policy says so.
+Messages are small JSON (a few hundred bytes per throw), with a `v` protocol version field. Types: `ping`, `device` (camera or display to host: its name), `unlock` (the same way: it has a subscription or a pass), `state`, `event`, `log` (camera to host), `view` (camera to host to display), `turn`, `cleared` and `controlled` (host to camera), `control` (display to host to camera), `cameras` (host to display), `game` (host to display, up to some 10 kB in a long game, with player names) and `command` (display to host). Unknown messages are ignored, so an older version keeps working when a type is added. Pictures are only sent when a display asks for them (`view`), and only between linked devices; the privacy policy says so.
 
 ### WebRTC without internet (QR handshake)
 
@@ -265,7 +266,9 @@ The owner has an Android phone, but **no iPhone and no dart board**. A contribut
 
 The web app in a Capacitor shell, package `de.steppicrew.doublecheck` (permanent). `vite build --mode android` writes `dist-android/`, without the service worker. The version is in `package.json`: `version` and `androidVersionCode`; raise the code for every upload.
 
-- **What is sold:** scoring by camera, on the phone that keeps score. Entering darts by hand, joining as a camera and the scoreboard are free. `useSubscription().unlocked` is the only question the UI asks; it is always true in the PWA. It is asked only while the camera is off, so a subscription that ends never ends a game.
+- **What is sold:** scoring by camera. Entering darts by hand, joining as a camera and the second screen are free. **One device of the group with a subscription or a pass is enough**, whatever its role: a linked one tells the host (`unlock` message), which believes it. Faking that is easy and accepted; the check runs on the user's device anyway.
+- **On the web too:** nothing is sold there, so a group needs a device with the Android app and a subscription (planned: an iPhone app). `useSubscription().unlocked` is the only question the UI asks (`LockNotice`), and `hostStore` drops what cameras report without it. Once true it stays until the app is started again, so nothing ends a running game. `pnpm dev` is unlocked; add `?locked` to see the lock.
+- **Passes** (`subscription/pass.ts`): free camera scoring on the web for people we trust, as a signed link or code, checked offline. `pnpm pass <name> [--until YYYY-MM-DD]` makes one with the owner's key (`PASS_KEY_FILE`). The web version only, because app stores don't want codes that unlock things.
 - **No server.** Google Play runs the trial (so a new install doesn't start a new one) and `SubscriptionPlugin.kt` asks the Play Store app. If that can't answer at all, the last answer counts for 30 days (`entitlement.ts`). Somebody determined can fake it; that is accepted.
 - **Plans:** product `camera`, base plans `yearly` and `monthly`, each with the offer `trial`. The app shows whatever prices Play reports. Never write prices or trial lengths into texts.
 - **Debug build:** Play doesn't know its package, so `DemoStore.kt` sells demo plans; `adb shell pm clear` ends the demo. Things that must not reach a release live in `src/debug` with an empty twin in `src/release`.

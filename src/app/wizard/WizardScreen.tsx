@@ -1,16 +1,14 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { APP_NAME } from '../../i18n/i18n.ts';
 import { privacyUrl } from '../../native/platform.ts';
-import { useSubscription } from '../../subscription/subscriptionStore.ts';
 import { useGameStore, type PlayMode } from '../gameStore.ts';
 import { HomeScreen } from '../HomeScreen.tsx';
 import { LanguagePicker } from '../LanguagePicker.tsx';
 import { CameraList } from '../link/CameraList.tsx';
 import { BoardView } from '../control/BoardView.tsx';
 import { cameraStatus, controlCamera, listenToDisplays, useHostStore } from '../link/hostStore.ts';
-import { Paywall } from '../subscription/Paywall.tsx';
 import { SubscriptionLine } from '../subscription/SubscriptionLine.tsx';
 import { FIRST_STEP, go, useWizard } from './step.ts';
 import '../setup.scss';
@@ -23,9 +21,6 @@ export function WizardScreen({ onJoin }: { onJoin: () => void }) {
   const step = useWizard((s) => s.step);
   const setup = useGameStore((s) => s.setup);
   const { setSetup } = useGameStore.getState();
-  const locked = useSubscription((s) => !s.unlocked);
-  /** Where the user was heading when the subscription came up. */
-  const [offer, setOffer] = useState<PlayMode | null>(null);
   const views = useHostStore((h) => h.views);
   const devices = useHostStore(useShallow(({ ownName, ownState, ownReady, cameras, displays }) => ({ ownName, ownState, ownReady, cameras, displays })));
   const linked = cameraStatus(devices);
@@ -86,21 +81,13 @@ export function WizardScreen({ onJoin }: { onJoin: () => void }) {
           title={t(`wizard.${m}.title`)}
           text={t(`wizard.${m}.text`)}
           last={setup.mode === m}
-          onClick={() => {
-            // A controller asks for the subscription once a camera is connected to it.
-            if (m === 'master' && locked) setOffer(m);
-            else choose(m);
-          }}
+          onClick={() => { choose(m); }}
         />
       ))}
       <Card title={t('wizard.camera.title')} text={t('wizard.camera.text')} onClick={onJoin} />
 
       <SubscriptionLine />
       <a className="setup-privacy" href={privacyUrl()} target="_blank" rel="noreferrer">{t('setup.privacy')}</a>
-      {offer && <Paywall onClose={() => {
-        setOffer(null);
-        if (useSubscription.getState().unlocked) choose(offer);
-      }} />}
     </main>
   );
 }

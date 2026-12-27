@@ -5,6 +5,7 @@ import i18n from '../../i18n/i18n.ts';
 import { readDeviceName, saveDeviceName, uniqueNames } from '../../storage/device.ts';
 import { splitView, ViewJoiner, type CameraControl, type CameraView } from '../../protocol/control.ts';
 import type { CameraEvent, CameraState, CameraStatus, Command, ProtocolMessage, Role, SharedCamera, SharedGame } from '../../protocol/messages.ts';
+import { unlockByGroup, useSubscription } from '../../subscription/subscriptionStore.ts';
 import { Peer } from '../../transport/peer.ts';
 import type { Networks, Signal } from '../../transport/signal.ts';
 
@@ -229,6 +230,11 @@ export async function invite(role: Role, onConnected: () => void): Promise<strin
         introduce(id, msg.id, msg.name);
         return;
       }
+      if (msg.type === 'unlock') {
+        note(id, 'unlocks');
+        unlockByGroup();
+        return;
+      }
       if (role === 'display') {
         if (msg.type === 'control') {
           if (msg.control.do === 'look') lookers.set(msg.camera, (lookers.get(msg.camera) ?? new Set()).add(id));
@@ -245,7 +251,7 @@ export async function invite(role: Role, onConnected: () => void): Promise<strin
         update(id, { state: msg.state });
       } else if (msg.type === 'event') {
         note(id, 'report', msg.event);
-        emit(fusion.report(id, msg.event, performance.now()));
+        if (useSubscription.getState().unlocked) emit(fusion.report(id, msg.event, performance.now()));
       } else if (msg.type === 'view') {
         const view = joiner.add(msg);
         if (view) showView(n, view);
