@@ -9,6 +9,11 @@ export function formatDart(dart: Dart, t: TFunction): string {
   return `${prefix}${dart.segment}`;
 }
 
+/** A number to aim at; both bulls count for the bull. */
+export function formatTarget(segment: number, t: TFunction): string {
+  return segment === 25 ? t('dart.bull') : String(segment);
+}
+
 /** One decimal, in the UI language's number format (45.3 / 45,3). */
 export function formatAverage(avg: number | null, language: string): string {
   if (avg === null) return '–';

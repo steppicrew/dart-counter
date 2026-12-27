@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { completedTurns, leftNothing, missesOnTakeout, waitingForTakeout } from '../game/autoScore.ts';
 import { scoreAt } from '../board/geometry.ts';
-import { correctableTurn, DARTS_PER_TURN, type ThrownDart, type X01State } from '../game/x01.ts';
+import { correctableTurn, DARTS_PER_TURN, type ThrownDart } from '../game/x01.ts';
+import type { GameState } from '../game/games.ts';
 import type { FusionEvent } from '../fusion/fusion.ts';
 import { useShallow } from 'zustand/react/shallow';
 import { CameraPanel } from './camera/CameraPanel.tsx';
@@ -23,7 +24,7 @@ const MISS: ThrownDart = { segment: 0, multiplier: 0 };
 
 const logOwn = (what: string, data: object) => { note(OWN_CAMERA, what, data); };
 
-export function PlayScreen({ game }: { game: X01State }) {
+export function PlayScreen({ game }: { game: GameState }) {
   const { t } = useTranslation();
   const darts = useGameStore((s) => s.darts);
   const checkout = useGameStore((s) => s.checkout);

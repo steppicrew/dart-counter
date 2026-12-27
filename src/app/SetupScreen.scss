@@ -41,6 +41,11 @@
   color: vars.$color-text-muted;
 }
 
+.setup-rules {
+  margin: 0;
+  color: vars.$color-text-muted;
+}
+
 .setup-player {
   display: flex;
   gap: vars.$space;

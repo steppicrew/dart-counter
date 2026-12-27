@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SegmentNumber } from '../board/geometry.ts';
-import { correctDart, correctableTurn, replay, threeDartAverage, type Dart, type X01Config } from './x01.ts';
+import { correctDart } from './games.ts';
+import { correctableTurn, replay, threeDartAverage, type Dart, type X01Config } from './x01.ts';
 
 const S = (n: SegmentNumber): Dart => ({ segment: n, multiplier: 1 });
 const D = (n: SegmentNumber): Dart => ({ segment: n, multiplier: 2 });

@@ -35,6 +35,34 @@
     line-height: 1.1;
   }
 
+  // The marks leave less room for the name.
+  .scoreboard-row:has(.marks) {
+    .scoreboard-name {
+      font-size: clamp(1.25rem, 16dvh / var(--players), 1.5rem);
+    }
+
+    .scoreboard-remaining {
+      font-size: clamp(1.75rem, 30dvh / var(--players), 3rem);
+    }
+  }
+
+  .marks {
+    gap: vars.$space * 0.5;
+  }
+
+  .marks-number {
+    font-size: clamp(1rem, 12dvh / var(--players), 1.5rem);
+  }
+
+  .turn-goal {
+    font-size: 1.5rem;
+
+    strong {
+      font-size: 2.5rem;
+      line-height: 1;
+    }
+  }
+
   .turn-header {
     font-size: 1.5rem;
   }

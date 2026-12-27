@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { MINI_GAMES } from '../game/minigames.ts';
 import type { InRule, OutRule } from '../game/x01.ts';
 import { useGameStore } from './gameStore.ts';
 import { LanguagePicker } from './LanguagePicker.tsx';
@@ -8,6 +9,7 @@ import './SetupScreen.scss';
 const START_SCORES = [301, 501, 701] as const;
 const IN_RULES: InRule[] = ['straight', 'double'];
 const OUT_RULES: OutRule[] = ['double', 'straight', 'master'];
+const GAMES = ['x01', ...MINI_GAMES] as const;
 const MAX_PLAYERS = 8;
 
 export function SetupScreen({ onJoin }: { onJoin: () => void }) {
@@ -73,48 +75,26 @@ export function SetupScreen({ onJoin }: { onJoin: () => void }) {
       </fieldset>
 
       <fieldset>
-        <legend>{t('setup.startScore')}</legend>
+        <legend>{t('setup.game')}</legend>
         <div className="choice-row">
-          {START_SCORES.map((score) => (
-            <Choice key={score} name="start" checked={setup.startScore === score} onChange={() => { setSetup({ startScore: score }); }}>
-              {score}
+          {GAMES.map((game) => (
+            <Choice key={game} name="game" checked={setup.game === game} onChange={() => { setSetup({ game }); }}>
+              {t(`games.${game}`)}
             </Choice>
           ))}
         </div>
+        <p className="setup-rules" aria-live="polite">{t(`setup.rules.${setup.game}`)}</p>
       </fieldset>
 
-      <fieldset>
-        <legend>{t('setup.inRule')}</legend>
-        <div className="choice-row">
-          {IN_RULES.map((rule) => (
-            <Choice key={rule} name="in" checked={setup.inRule === rule} onChange={() => { setSetup({ inRule: rule }); }}>
-              {t(`setup.in.${rule}`)}
-            </Choice>
-          ))}
-        </div>
-      </fieldset>
-
-      <fieldset>
-        <legend>{t('setup.outRule')}</legend>
-        <div className="choice-row">
-          {OUT_RULES.map((rule) => (
-            <Choice key={rule} name="out" checked={setup.outRule === rule} onChange={() => { setSetup({ outRule: rule }); }}>
-              {t(`setup.out.${rule}`)}
-            </Choice>
-          ))}
-        </div>
-      </fieldset>
+      {setup.game === 'x01' && <X01Options />}
 
       <button
         type="button"
         className="primary"
         onClick={() => {
-          start({
-            players: setup.players.map(playerName),
-            startScore: setup.startScore,
-            inRule: setup.inRule,
-            outRule: setup.outRule,
-          });
+          const { game, startScore, inRule, outRule } = setup;
+          const players = setup.players.map(playerName);
+          start(game === 'x01' ? { startScore, inRule, outRule, players } : { game, players });
         }}
       >
         {t('setup.start')}
@@ -123,6 +103,48 @@ export function SetupScreen({ onJoin }: { onJoin: () => void }) {
         {t('setup.join')}
       </button>
     </main>
+  );
+}
+
+function X01Options() {
+  const { t } = useTranslation();
+  const setup = useGameStore((s) => s.setup);
+  const setSetup = useGameStore((s) => s.setSetup);
+  return (
+    <>
+        <fieldset>
+          <legend>{t('setup.startScore')}</legend>
+          <div className="choice-row">
+            {START_SCORES.map((score) => (
+              <Choice key={score} name="start" checked={setup.startScore === score} onChange={() => { setSetup({ startScore: score }); }}>
+                {score}
+              </Choice>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>{t('setup.inRule')}</legend>
+          <div className="choice-row">
+            {IN_RULES.map((rule) => (
+              <Choice key={rule} name="in" checked={setup.inRule === rule} onChange={() => { setSetup({ inRule: rule }); }}>
+                {t(`setup.in.${rule}`)}
+              </Choice>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>{t('setup.outRule')}</legend>
+          <div className="choice-row">
+            {OUT_RULES.map((rule) => (
+              <Choice key={rule} name="out" checked={setup.outRule === rule} onChange={() => { setSetup({ outRule: rule }); }}>
+                {t(`setup.out.${rule}`)}
+              </Choice>
+            ))}
+          </div>
+        </fieldset>
+    </>
   );
 }
 

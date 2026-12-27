@@ -45,6 +45,59 @@
   text-align: right;
 }
 
+.marks {
+  display: flex;
+  gap: 2px;
+}
+
+.marks-number {
+  display: grid;
+  gap: 3px;
+  justify-items: center;
+  min-width: 1.5em;
+  padding: 2px 1px;
+  border-radius: 4px;
+  color: vars.$color-text-muted;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+
+  &.is-closed {
+    background: vars.$color-accent-strong;
+    color: vars.$color-text;
+  }
+}
+
+.marks-dots {
+  display: flex;
+  gap: 0.125em;
+
+  span {
+    width: 0.3em;
+    height: 0.3em;
+    border-radius: 50%;
+    background: vars.$color-border;
+  }
+
+  .is-hit {
+    background: vars.$color-text;
+  }
+}
+
+.turn-goal {
+  display: flex;
+  gap: vars.$space;
+  justify-content: space-between;
+  margin: 0 0 vars.$space * 0.5;
+
+  strong {
+    margin-left: auto;
+    color: vars.$color-accent;
+    font-size: 1.25rem;
+    white-space: nowrap;
+  }
+}
+
 .turn-header {
   display: flex;
   gap: vars.$space;

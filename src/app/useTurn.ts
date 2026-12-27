@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { correctableTurn, type ThrownDart, type X01State } from '../game/x01.ts';
+import { correctableTurn, type ThrownDart } from '../game/x01.ts';
+import type { GameState } from '../game/games.ts';
 import type { Marker } from './board/Board.tsx';
 
 /** The darts of the last turn, and the one of them being corrected. */
-export function useTurn(game: X01State, darts: readonly ThrownDart[]) {
+export function useTurn(game: GameState, darts: readonly ThrownDart[]) {
   /** Index into the dart list. */
   const [selected, setCorrecting] = useState<number | null>(null);
   const turn = correctableTurn(game);

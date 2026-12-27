@@ -1,14 +1,15 @@
 import { clsx } from 'clsx';
 import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
-import { correctableTurn, DARTS_PER_TURN, threeDartAverage, type Dart, type ThrownDart, type X01State } from '../game/x01.ts';
-import { formatAverage, formatDart } from './format.ts';
+import { isX01, type GameState } from '../game/games.ts';
+import { CLOCK_TARGETS, CRICKET_NUMBERS, MARKS_TO_CLOSE, targetOf, type MiniState } from '../game/minigames.ts';
+import { correctableTurn, DARTS_PER_TURN, threeDartAverage, type Dart, type ThrownDart } from '../game/x01.ts';
+import { formatAverage, formatDart, formatTarget } from './format.ts';
 import './Score.scss';
 
 // What the main phone and a display show alike.
 
-export function Scoreboard({ game }: { game: X01State }) {
-  const { t, i18n } = useTranslation();
+export function Scoreboard({ game }: { game: GameState }) {
   return (
     <ol className="scoreboard" style={{ '--players': game.players.length } as CSSProperties}>
       {game.players.map((p, i) => {
@@ -16,10 +17,7 @@ export function Scoreboard({ game }: { game: X01State }) {
         return (
           <li key={i} className={clsx('scoreboard-row', isCurrent && 'is-current')} aria-current={isCurrent || undefined}>
             <span className="scoreboard-name">{p.name}</span>
-            <span className="scoreboard-avg">
-              {t('play.average', { avg: formatAverage(threeDartAverage(p, game.config.startScore), i18n.language) })}
-            </span>
-            <span className="scoreboard-remaining">{p.remaining}</span>
+            <Standing game={game} player={i} />
           </li>
         );
       })}
@@ -27,8 +25,86 @@ export function Scoreboard({ game }: { game: X01State }) {
   );
 }
 
+/** The right-hand side of a player's row: the number that matters, and a detail beside it. */
+function Standing({ game, player }: { game: GameState; player: number }) {
+  const { t, i18n } = useTranslation();
+  let detail = '';
+  let value: string | number;
+  if (isX01(game)) {
+    const p = game.players[player];
+    if (!p) return null;
+    detail = t('play.average', { avg: formatAverage(threeDartAverage(p, game.config.startScore), i18n.language) });
+    value = p.remaining;
+  } else {
+    const p = game.players[player];
+    if (!p) return null;
+    value = p.score;
+    if (game.config.game === 'clock') {
+      detail = t('play.targetsDone', { done: p.score, all: CLOCK_TARGETS });
+      value = p.score === CLOCK_TARGETS ? '✓' : formatTarget(targetOf(game, player) ?? 0, t);
+    } else if (game.config.game === 'highscore') {
+      detail = t('play.average', { avg: formatAverage(p.dartsThrown === 0 ? null : (p.score / p.dartsThrown) * DARTS_PER_TURN, i18n.language) });
+    }
+    if (game.config.game === 'cricket') {
+      return (
+        <>
+          <Marks marks={p.marks} />
+          <span className="scoreboard-remaining">{value}</span>
+        </>
+      );
+    }
+  }
+  return (
+    <>
+      {detail && <span className="scoreboard-avg">{detail}</span>}
+      <span className="scoreboard-remaining">{value}</span>
+    </>
+  );
+}
+
+/** Cricket: each number with a dot per hit, green once it is closed. */
+function Marks({ marks }: { marks: readonly number[] }) {
+  const { t } = useTranslation();
+  return (
+    <span className="marks">
+      {CRICKET_NUMBERS.map((segment, i) => {
+        const hits = marks[i] ?? 0;
+        const number = segment === 25 ? 'B' : segment;
+        return (
+          <span
+            key={segment}
+            role="img"
+            className={clsx('marks-number', hits === MARKS_TO_CLOSE && 'is-closed')}
+            aria-label={t('play.marks', { number: formatTarget(segment, t), marks: hits })}
+          >
+            {number}
+            <span className="marks-dots">
+              {Array.from({ length: MARKS_TO_CLOSE }, (_, n) => <span key={n} className={clsx(n < hits && 'is-hit')} />)}
+            </span>
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+/** What to throw at now, and how far the game is. */
+function Goal({ game }: { game: MiniState }) {
+  const { t } = useTranslation();
+  const target = targetOf(game);
+  const names = game.tied.map((i) => game.players[i]?.name).join(', ');
+  const progress = names ? t('play.tieBreak', { names }) : game.rounds !== null && t('play.round', { n: game.round, all: game.rounds });
+  if (game.winner !== null || (!progress && target === null)) return null;
+  return (
+    <p className="turn-goal">
+      {progress && <span>{progress}</span>}
+      {target !== null && <strong>{t('play.target', { target: formatTarget(target, t) })}</strong>}
+    </p>
+  );
+}
+
 export function TurnView({ game, darts, checkout, correcting, onSelect, canMiss, disabled = false }: {
-  game: X01State;
+  game: GameState;
   darts: readonly ThrownDart[];
   checkout: Dart[] | null;
   correcting: number | null;
@@ -40,15 +116,19 @@ export function TurnView({ game, darts, checkout, correcting, onSelect, canMiss,
   const { t } = useTranslation();
   const turn = correctableTurn(game);
   const turnDarts = turn ? darts.slice(turn.firstDart, turn.firstDart + turn.darts.length) : [];
+  const won = isX01(game) ? 'play.checkout' : game.config.game === 'shanghai' ? 'play.shanghai' : 'play.done';
+  /** The score counts targets, not points. */
+  const hits = game.config.game === 'clock';
   const turnPlayer = game.players[turn?.player ?? game.current];
   const current = game.players[game.current];
   return (
     <section className="turn" aria-live="polite">
+      {!isX01(game) && <Goal game={game} />}
       <div className="turn-header">
         <span>{turnPlayer?.name}</span>
         {turn?.bust && <strong className="turn-bust">{t('play.bust')}</strong>}
-        {turn?.checkout && <strong className="turn-checkout">{t('play.checkout')}</strong>}
-        {turn && !turn.bust && !turn.checkout && <span>{t('play.turnScore', { points: turn.scored })}</span>}
+        {turn?.checkout && <strong className="turn-checkout">{t(won)}</strong>}
+        {turn && !turn.bust && !turn.checkout && <span>{hits ? t('play.turnHits', { count: turn.scored }) : t('play.turnScore', { points: turn.scored })}</span>}
       </div>
       <div className="turn-darts">
         {Array.from({ length: DARTS_PER_TURN }, (_, i) => {

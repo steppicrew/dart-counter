@@ -1,7 +1,8 @@
+import { MINI_GAMES } from '../game/minigames.ts';
 import { useGameStore } from './gameStore.ts';
 
 // Dev-only screen shortcut for testing on the phone without taps:
-//   http://localhost:5173/?screen=setup | play | win
+//   http://localhost:5173/?screen=setup | play | win | clock | cricket | shanghai | highscore
 // Production builds drop this: import.meta.env.DEV is a compile-time `false` there.
 
 const DEMO = { players: ['Anna', 'Ben'], startScore: 501, inRule: 'straight', outRule: 'double' } as const;
@@ -10,6 +11,11 @@ export function applyDevScreen(): void {
   if (!import.meta.env.DEV) return;
   const screen = new URLSearchParams(location.search).get('screen');
   const store = useGameStore.getState();
+  const mini = MINI_GAMES.find((game) => game === screen);
+  if (mini) {
+    store.start({ game: mini, players: [...DEMO.players] });
+    for (const segment of [1, 20, 2, 19, 25, 18, 20] as const) store.throwDart({ segment, multiplier: 2 });
+  }
   switch (screen) {
     case 'setup':
       store.quit();

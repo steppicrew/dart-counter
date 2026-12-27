@@ -1,11 +1,14 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { suggestCheckout } from '../game/checkout.ts';
-import { correctDart, DARTS_PER_TURN, replay, type Dart, type InRule, type OutRule, type ThrownDart, type X01Config, type X01State } from '../game/x01.ts';
+import { correctDart, isX01, replay, type GameConfig, type GameState } from '../game/games.ts';
+import type { MiniGame } from '../game/minigames.ts';
+import { DARTS_PER_TURN, type Dart, type InRule, type OutRule, type ThrownDart } from '../game/x01.ts';
 import { note } from '../storage/diary.ts';
 import { idbStorage } from '../storage/kv.ts';
 
 export interface SetupDraft {
+  game: 'x01' | MiniGame;
   /** As typed; an empty name is shown as "Player n". */
   players: string[];
   startScore: number;
@@ -14,20 +17,20 @@ export interface SetupDraft {
 }
 
 interface Persisted {
-  config: X01Config | null;
+  config: GameConfig | null;
   darts: ThrownDart[];
   setup: SetupDraft;
 }
 
 interface GameStore extends Persisted {
   /** Derived from config + darts by replay(); never persisted. */
-  game: X01State | null;
+  game: GameState | null;
   /** Derived: a finishing route for the player at the oche, if there is one. */
   checkout: Dart[] | null;
   /** False until the saved game has been read from IndexedDB. */
   hydrated: boolean;
   setSetup: (patch: Partial<SetupDraft>) => void;
-  start: (config: X01Config) => void;
+  start: (config: GameConfig) => void;
   throwDart: (dart: ThrownDart) => void;
   correct: (index: number, dart: ThrownDart) => void;
   undo: () => void;
@@ -36,6 +39,7 @@ interface GameStore extends Persisted {
 }
 
 export const DEFAULT_SETUP: SetupDraft = {
+  game: 'x01',
   players: ['', ''],
   startScore: 501,
   inRule: 'straight',
@@ -43,13 +47,14 @@ export const DEFAULT_SETUP: SetupDraft = {
 };
 
 /** Everything on the screen that follows from the darts thrown. */
-export function derive(config: X01Config | null, darts: readonly ThrownDart[]): { game: X01State | null; checkout: Dart[] | null } {
+export function derive(config: GameConfig | null, darts: readonly ThrownDart[]): { game: GameState | null; checkout: Dart[] | null } {
   if (!config) return { game: null, checkout: null };
   const game = replay(config, darts);
+  if (!isX01(game)) return { game, checkout: null };
   const player = game.players[game.current];
   const checkout =
     game.winner === null && player?.opened
-      ? suggestCheckout(player.remaining, DARTS_PER_TURN - game.dartsInTurn, config.outRule)
+      ? suggestCheckout(player.remaining, DARTS_PER_TURN - game.dartsInTurn, game.config.outRule)
       : null;
   return { game, checkout };
 }
@@ -108,6 +113,11 @@ export const useGameStore = create<GameStore>()(
       version: 1,
       storage: createJSONStorage(() => idbStorage),
       partialize: ({ config, darts, setup }): Persisted => ({ config, darts, setup }),
+      merge: (saved, current) => {
+        const persisted = (saved ?? {}) as Partial<Persisted>;
+        // A setup saved by an older version lacks what was added since.
+        return { ...current, ...persisted, setup: { ...DEFAULT_SETUP, ...persisted.setup } };
+      },
       onRehydrateStorage: () => () => {
         const { config, darts } = useGameStore.getState();
         try {
