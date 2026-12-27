@@ -2,7 +2,7 @@ import { useRef, useState, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { scoreAt } from '../../board/geometry.ts';
 import { formatDart } from '../format.ts';
-import type { ThrownDart } from '../gameStore.ts';
+import type { ThrownDart } from '../../game/x01.ts';
 import { BoardArt, VIEW_RADIUS } from './BoardArt.tsx';
 import './Board.scss';
 
@@ -28,7 +28,13 @@ const LOUPE_RADIUS_MM = 25;
  * above it, with the field name; the dart counts where the finger lifts. On a phone
  * the treble ring is only about 7 px wide, so a plain tap is not precise enough.
  */
-export function Board({ markers, disabled, onDart }: { markers: Marker[]; disabled: boolean; onDart: (d: ThrownDart) => void }) {
+export function Board({ markers, disabled, locked = false, onDart }: {
+  markers: Marker[];
+  disabled: boolean;
+  /** Only shows the darts: it looks as usual, but touching it does nothing. */
+  locked?: boolean;
+  onDart: (d: ThrownDart) => void;
+}) {
   const { t } = useTranslation();
   const svgRef = useRef<SVGSVGElement>(null);
   const [aim, setAim] = useState<Aim | null>(null);
@@ -41,7 +47,7 @@ export function Board({ markers, disabled, onDart }: { markers: Marker[]; disabl
   };
 
   const onPointerDown = (e: PointerEvent<SVGSVGElement>) => {
-    if (disabled || !e.isPrimary) return;
+    if (disabled || locked || !e.isPrimary) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     setAim(toBoard(e));
   };

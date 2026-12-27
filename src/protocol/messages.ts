@@ -1,9 +1,32 @@
-// Messages between the host phone and the camera phones. Pure.
+// Messages between the host phone and the devices linked to it: cameras and displays. Pure.
 
+import { replay, type InRule, type OutRule, type ThrownDart, type X01Config } from '../game/x01.ts';
 import type { DetectorEvent } from '../vision/detector.ts';
 
 /** What a camera reports: besides darts and takeouts, a throw that left no dart in the board. */
 export type CameraEvent = DetectorEvent | { type: 'miss' };
+
+/** What a linked device is for. */
+export type Role = 'camera' | 'display';
+
+/** All a display needs to show the game: it replays the darts itself. */
+export interface SharedGame {
+  config: X01Config;
+  /** Only the last few have a position. */
+  darts: ThrownDart[];
+  /** The turn is over, but its darts are still in the board. */
+  waiting: boolean;
+  /** At least one camera is scoring. */
+  watched: boolean;
+  /** Numbers of the cameras that can't see the board; 0 is the main phone's own. */
+  blind: number[];
+}
+
+/** What somebody tapped on a display. */
+export type Command =
+  | { do: 'throw'; dart: ThrownDart }
+  | { do: 'correct'; index: number; dart: ThrownDart }
+  | { do: 'undo' | 'restMissed' | 'boardCleared' | 'rematch' };
 
 export const PROTOCOL_VERSION = 1;
 
@@ -22,13 +45,25 @@ export type ProtocolMessage =
   /** Host → camera: the turn is over, the darts have to come out. */
   | { v: 1; type: 'turn'; waiting: boolean }
   /** Host → camera: the darts are out. A camera that didn't notice starts afresh. */
-  | { v: 1; type: 'cleared' };
+  | { v: 1; type: 'cleared' }
+  /** Host → display, after every change. Null while no game is running. */
+  | { v: 1; type: 'game'; game: SharedGame | null }
+  /** Display → host. `n` is how many darts the display knew of, to spot a tap that came too late. */
+  | { v: 1; type: 'command'; n: number; command: Command };
 
 /** Longest `what` and `data` of a log line. */
 const MAX_WHAT = 40;
 const MAX_LOG_DATA = 1000;
 
+const MAX_PLAYERS = 20;
+const MAX_NAME = 60;
+const MAX_DARTS = 5000;
+const IN_RULES: readonly InRule[] = ['straight', 'double'];
+const OUT_RULES: readonly OutRule[] = ['straight', 'double', 'master'];
+const SIMPLE_COMMANDS = ['undo', 'restMissed', 'boardCleared', 'rematch'] as const;
+
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+const isCount = (v: unknown, max: number): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= max;
 const isNumber = (v: unknown, max: number): v is number => typeof v === 'number' && Math.abs(v) <= max;
 
 /** Checks a message from another phone; null if it isn't one we know. */
@@ -60,9 +95,70 @@ export function parseMessage(text: string): ProtocolMessage | null {
       if (typeof what !== 'string' || typeof data !== 'string') return null;
       return what.length <= MAX_WHAT && data.length <= MAX_LOG_DATA ? { v: 1, type: 'log', what, data } : null;
     }
+    case 'game': {
+      if (m['game'] === null) return { v: 1, type: 'game', game: null };
+      const game = parseGame(m['game']);
+      return game && { v: 1, type: 'game', game };
+    }
+    case 'command': {
+      const command = parseCommand(m['command']);
+      const { n } = m;
+      return command && isCount(n, MAX_DARTS) ? { v: 1, type: 'command', n, command } : null;
+    }
     default:
       return null;
   }
+}
+
+function parseGame(g: unknown): SharedGame | null {
+  if (!isObject(g) || !isObject(g['config'])) return null;
+  const { darts, waiting, watched, blind, config } = g;
+  const { startScore, players } = config;
+  const inRule = IN_RULES.find((r) => r === config['inRule']);
+  const outRule = OUT_RULES.find((r) => r === config['outRule']);
+  if (!inRule || !outRule || !isCount(startScore, 100_000)) return null;
+  if (!Array.isArray(players) || players.length > MAX_PLAYERS || !players.every((p) => typeof p === 'string')) return null;
+  if (!Array.isArray(darts) || darts.length > MAX_DARTS) return null;
+  if (typeof waiting !== 'boolean' || typeof watched !== 'boolean') return null;
+  if (!Array.isArray(blind) || blind.length > 100 || !blind.every((n) => isCount(n, 1e6))) return null;
+  const parsed = darts.map(parseDart);
+  if (!parsed.every((d) => d !== null)) return null;
+  const game: SharedGame = {
+    config: { startScore, inRule, outRule, players: players.map((p) => p.slice(0, MAX_NAME)) },
+    darts: parsed,
+    waiting,
+    watched,
+    blind,
+  };
+  try {
+    // Darts that don't make a game would crash the display.
+    replay(game.config, game.darts);
+  } catch {
+    return null;
+  }
+  return game;
+}
+
+function parseCommand(c: unknown): Command | null {
+  if (!isObject(c)) return null;
+  const simple = SIMPLE_COMMANDS.find((name) => name === c['do']);
+  if (simple) return { do: simple };
+  const dart = parseDart(c['dart']);
+  if (!dart) return null;
+  if (c['do'] === 'throw') return { do: 'throw', dart };
+  const { index } = c;
+  return c['do'] === 'correct' && isCount(index, MAX_DARTS) ? { do: 'correct', index, dart } : null;
+}
+
+function parseDart(d: unknown): ThrownDart | null {
+  if (!isObject(d)) return null;
+  const { segment, multiplier, xMm, yMm } = d;
+  if (!isCount(segment, 25)) return null;
+  const fits =
+    segment === 0 ? multiplier === 0 : segment === 25 ? multiplier === 1 || multiplier === 2 : segment <= 20 && (multiplier === 1 || multiplier === 2 || multiplier === 3);
+  if (!fits) return null;
+  const dart = { segment, multiplier, ...(d['unsure'] === true && { unsure: true }) } as ThrownDart;
+  return isNumber(xMm, 1000) && isNumber(yMm, 1000) ? { ...dart, xMm, yMm } : dart;
 }
 
 function parseEvent(e: unknown): CameraEvent | null {

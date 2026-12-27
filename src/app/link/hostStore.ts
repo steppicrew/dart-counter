@@ -1,11 +1,11 @@
 import { create } from 'zustand';
 import { Fusion, type FusionEvent } from '../../fusion/fusion.ts';
 import { note } from '../../storage/diary.ts';
-import type { CameraEvent, CameraState, ProtocolMessage } from '../../protocol/messages.ts';
+import type { CameraEvent, CameraState, Command, ProtocolMessage, Role, SharedGame } from '../../protocol/messages.ts';
 import { Peer } from '../../transport/peer.ts';
 import type { Networks, Signal } from '../../transport/signal.ts';
 
-// The host's side of the camera phones. Lives outside React, so the connections survive
+// The host's side of the linked cameras and displays. Lives outside React, so the connections survive
 // a change of screen: a rematch must not mean pairing all phones again.
 
 /** Id of the host's own camera. */
@@ -19,19 +19,26 @@ export interface LinkedCamera {
   state: CameraState;
 }
 
+/** A tablet, say, that shows the score and takes corrections. */
+export type LinkedDisplay = Pick<LinkedCamera, 'id' | 'n' | 'alive'>;
+
 interface HostStore {
   cameras: LinkedCamera[];
+  displays: LinkedDisplay[];
   ownState: CameraState;
   /** How often the darts were taken out, for the host's own camera. */
   clears: number;
 }
 
-export const useHostStore = create<HostStore>()(() => ({ cameras: [], ownState: 'off', clears: 0 }));
+export const useHostStore = create<HostStore>()(() => ({ cameras: [], displays: [], ownState: 'off', clears: 0 }));
 
 const fusion = new Fusion();
 const peers = new Map<string, Peer>();
 let pending: Peer | null = null;
-let count = 0;
+const count: Record<Role, number> = { camera: 0, display: 0 };
+/** What the displays show. */
+let shown: SharedGame | null = null;
+let commander: ((command: Command, n: number) => void) | null = null;
 let waiting = false;
 let listener: ((e: FusionEvent) => void) | null = null;
 
@@ -59,6 +66,20 @@ export function listen(onEvent: (e: FusionEvent) => void): () => void {
     window.clearInterval(timer);
     listener = null;
   };
+}
+
+/** The play screen's subscription to what is tapped on a display. */
+export function listenToDisplays(onCommand: (command: Command, n: number) => void): () => void {
+  commander = onCommand;
+  return () => {
+    commander = null;
+  };
+}
+
+/** Brings all displays up to date. */
+export function showOnDisplays(game: SharedGame | null): void {
+  shown = game;
+  for (const { id } of useHostStore.getState().displays) peers.get(id)?.send({ v: 1, type: 'game', game });
 }
 
 const canSee = (state: CameraState) => state === 'ready' || state === 'moving';
@@ -100,13 +121,19 @@ function update(id: string, patch: Partial<LinkedCamera>): void {
   if (camera) setState(id, camera.alive, camera.state);
 }
 
-/** Starts pairing one more camera phone and returns the code to show it. */
-export async function invite(onConnected: () => void): Promise<string> {
+/** Starts pairing one more device and returns the code to show it. */
+export async function invite(role: Role, onConnected: () => void): Promise<string> {
   cancelInvite();
-  const n = ++count;
-  const id = `camera-${n}`;
+  const n = ++count[role];
+  const id = `${role}-${n}`;
   const { peer, code } = await Peer.invite({
     onMessage: (msg: ProtocolMessage) => {
+      if (role === 'display') {
+        if (msg.type !== 'command') return;
+        note(id, 'command', { n: msg.n, ...msg.command });
+        commander?.(msg.command, msg.n);
+        return;
+      }
       if (msg.type === 'state') {
         note(id, 'state', { state: msg.state });
         update(id, { state: msg.state });
@@ -123,10 +150,14 @@ export async function invite(onConnected: () => void): Promise<string> {
       if (alive && !peers.has(id)) {
         peers.set(id, peer);
         if (pending === peer) pending = null;
-        useHostStore.setState((s) => ({ cameras: [...s.cameras, { id, n, alive, state: 'off' }] }));
+        useHostStore.setState((s) =>
+          role === 'display' ? { displays: [...s.displays, { id, n, alive }] } : { cameras: [...s.cameras, { id, n, alive, state: 'off' }] },
+        );
         onConnected();
+      } else if (role === 'display') {
+        useHostStore.setState((s) => ({ displays: s.displays.map((d) => (d.id === id ? { ...d, alive } : d)) }));
       } else update(id, { alive });
-      if (alive) peer.send({ v: 1, type: 'turn', waiting });
+      if (alive) peer.send(role === 'display' ? { v: 1, type: 'game', game: shown } : { v: 1, type: 'turn', waiting });
     },
   });
   pending = peer;
@@ -145,10 +176,10 @@ export function cancelInvite(): void {
   pending = null;
 }
 
-export function removeCamera(id: string): void {
+export function unlink(id: string): void {
   const peer = peers.get(id);
   peers.delete(id);
-  useHostStore.setState((s) => ({ cameras: s.cameras.filter((c) => c.id !== id) }));
+  useHostStore.setState((s) => ({ cameras: s.cameras.filter((c) => c.id !== id), displays: s.displays.filter((d) => d.id !== id) }));
   fusion.removeCamera(id);
   peer?.close();
 }

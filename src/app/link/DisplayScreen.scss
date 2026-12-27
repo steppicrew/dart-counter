@@ -1,0 +1,102 @@
+@use '../vars' as vars;
+
+// Read from the oche, two or three metres away: the numbers are as large as the screen allows.
+.display {
+  display: flex;
+  flex-direction: column;
+  gap: vars.$space * 2;
+  box-sizing: border-box;
+  min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  padding: vars.$space * 2;
+
+  &.is-idle {
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+    text-align: center;
+  }
+
+  .scoreboard-row {
+    padding: vars.$space vars.$space * 2;
+    border-left-width: 10px;
+  }
+
+  // All players share about a third of the height.
+  .scoreboard-name {
+    font-size: clamp(1.25rem, 16dvh / var(--players), 3rem);
+  }
+
+  .scoreboard-avg {
+    font-size: 1.125rem;
+  }
+
+  .scoreboard-remaining {
+    font-size: clamp(1.75rem, 30dvh / var(--players), 7rem);
+    line-height: 1.1;
+  }
+
+  .turn-header {
+    font-size: 1.5rem;
+  }
+
+  .turn-dart {
+    min-height: 72px;
+    padding: 0;
+    font-size: 2.25rem;
+  }
+
+  .turn-hint {
+    font-size: 1.25rem;
+  }
+
+  .is-on {
+    border-color: vars.$color-accent;
+    background: vars.$color-accent-bg;
+  }
+
+  .board-svg {
+    max-height: 48dvh;
+  }
+}
+
+.display-score {
+  display: flex;
+  flex-direction: column;
+  gap: vars.$space * 2;
+  min-width: 0;
+}
+
+.display-takeout {
+  margin: 0;
+  padding: vars.$space * 2;
+  border-radius: vars.$space;
+  background: vars.$color-accent-bg;
+  font-size: 1.5rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.display-lost {
+  display: grid;
+  gap: vars.$space;
+  padding: vars.$space * 2;
+  border: 2px solid vars.$color-danger;
+  border-radius: vars.$space;
+  font-size: 1.125rem;
+
+  p {
+    margin: 0;
+  }
+}
+
+@media (orientation: landscape) and (min-width: 700px) {
+  .display:not(.is-idle) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) min(50vw, 100dvh - #{vars.$space * 4});
+    align-items: center;
+
+    .board-svg {
+      max-height: calc(100dvh - #{vars.$space * 4});
+    }
+  }
+}
