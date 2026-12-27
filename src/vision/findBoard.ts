@@ -34,18 +34,18 @@ export interface Found extends Refined {
   kind: BoardKind;
 }
 
-/** Stricter than for an alignment by hand: some views lock in one ring off with about 0.7. */
-const MIN_FOUND_QUALITY = 0.85;
+/** Stricter than for an alignment by hand. Views that lock in at the wrong place reach 0.77, the right one 0.85 with darts in the board. */
+const MIN_FOUND_QUALITY = 0.8;
 
 /** Looks for an upright board, or returns null. Takes well under a second. */
-export function findBoard(frame: Frame): Found | null {
+export function findBoard(frame: Frame, kinds: readonly BoardKind[] = ['steel', 'electronic']): Found | null {
   const small = shrink(frame);
   let best: Found | null = null;
   for (const guess of guesses(small)) {
     const h = climb(small, guess);
     const s = small.scale;
     const full: Homography = [h[0] / s, h[1] / s, h[2] / s, h[3] / s, h[4] / s, h[5] / s, h[6], h[7], 1];
-    for (const kind of ['steel', 'electronic'] as const) {
+    for (const kind of kinds) {
       const rough = refineHomography(frame, full, kind, [14, 10, 7, 5, 3, 3]);
       // The first fit may still be a little off.
       const refined = rough && refineHomography(frame, rough.h, kind, [5, 3, 3, 2]);

@@ -3,7 +3,7 @@ import { Fusion, type FusionEvent } from '../../fusion/fusion.ts';
 import { note } from '../../storage/diary.ts';
 import type { CameraEvent, CameraState, ProtocolMessage } from '../../protocol/messages.ts';
 import { Peer } from '../../transport/peer.ts';
-import type { Signal } from '../../transport/signal.ts';
+import type { Networks, Signal } from '../../transport/signal.ts';
 
 // The host's side of the camera phones. Lives outside React, so the connections survive
 // a change of screen: a rematch must not mean pairing all phones again.
@@ -115,6 +115,9 @@ export async function invite(onConnected: () => void): Promise<string> {
         emit(fusion.report(id, msg.event, performance.now()));
       } else if (msg.type === 'log') note(id, msg.what, msg.data);
     },
+    onTrace: (what, data) => {
+      note(id, what, data);
+    },
     onAlive: (alive) => {
       note(id, alive ? 'connected' : 'lost');
       if (alive && !peers.has(id)) {
@@ -133,6 +136,9 @@ export async function invite(onConnected: () => void): Promise<string> {
 export async function acceptAnswer(answer: Signal): Promise<boolean> {
   return (await pending?.accept(answer)) ?? false;
 }
+
+/** Whether the phone that is being paired is on this phone's network. */
+export const pendingNetworks = (): Networks => pending?.networks ?? 'unknown';
 
 export function cancelInvite(): void {
   pending?.close();

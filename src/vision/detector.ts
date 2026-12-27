@@ -90,6 +90,12 @@ const ACCEPT_BLOCKED_MS = 5000;
 const SEARCH_AFTER_MS = 1500;
 /** Searching takes a phone a second or two, so not all the time. */
 const SEARCH_AGAIN_MS = 4000;
+/** An empty board's alignment is checked this often. */
+const POLISH_MS = 5000;
+const MIN_POLISH_QUALITY = 0.8;
+/** Corrections smaller than this are noise. */
+const POLISH_SHIFT_MM: Record<BoardKind, number> = { steel: 0.5, electronic: 1.5 };
+const MAX_DOUBTS = 3;
 /** A board found less far away than this has not moved; something else is in the way. */
 const MOVED_MM = 3;
 /** The board counts as out of the picture if more of its edge than this is. */
@@ -117,6 +123,8 @@ const MAX_DART_MM2 = 14_000;
 /** A dart is at most this wide across its axis; an arm is wider. */
 const MAX_DART_WIDTH_MM = 75;
 const MIN_DART_LENGTH_MM = 40;
+/** Edge of the surround. What begins beyond it isn't a second dart but the display, or a shadow. */
+const BOARD_EDGE_MM = 226;
 /** Longest stretch of a dart that may vanish against a background of its own colour. */
 const MAX_GAP_MM = 36;
 /** After a gap longer than this, a speck doesn't count: it must go on for MIN_PIECE_MM. */
@@ -189,6 +197,9 @@ export class Detector {
   private known: Known[] = [];
   private lastSearch = -Infinity;
   private lost = false;
+  private lastPolish = -Infinity;
+  /** Searches in a row that didn't find the board where there should be one. */
+  private doubts = 0;
   /** Most movement seen since the last still view. */
   private peakMotion = 0;
   private status: DetectorStatus = 'moving';
@@ -254,6 +265,7 @@ export class Detector {
   private judge(frame: Frame, tMs: number): DetectorEvent[] {
     let view = this.view(frame);
     if (!this.last || !this.empty) {
+      view = this.polish(frame, view, tMs);
       this.last = view;
       this.empty = view;
       this.status = 'ready';
@@ -345,6 +357,7 @@ export class Detector {
         // Without a hand in the picture the dart fell out by itself, and the turn goes on.
         if (this.peakMotion >= HAND_SHARE) events.push({ type: 'takeout' });
         this.known = [];
+        view = this.polish(frame, view, tMs);
         this.empty = view;
         break;
       case 'removed':
@@ -373,7 +386,10 @@ export class Detector {
         return events;
       case 'same':
         // Follow slow changes of the light.
-        if (this.known.length === 0) this.empty = view;
+        if (this.known.length === 0) {
+          if (tMs - this.lastPolish >= POLISH_MS) view = this.polish(frame, view, tMs);
+          this.empty = view;
+        }
         break;
     }
     this.last = view;
@@ -381,6 +397,30 @@ export class Detector {
     this.blockedSince = null;
     this.status = 'ready';
     return events;
+  }
+
+  /**
+   * The board is empty and still: the best moment to check the alignment against its edges.
+   * It may have been placed by hand, or have crept away in small steps. Returns the new view.
+   */
+  private polish(frame: Frame, view: View, tMs: number): View {
+    this.lastPolish = tMs;
+    let better = refineHomography(frame, this.h, this.kind, [8, 5, 3, 3]);
+    if (!better || better.quality < MIN_POLISH_QUALITY) {
+      better = null;
+      // Far off, or no board that can be recognised. Searching takes a while, so not for ever.
+      if (this.doubts < MAX_DOUBTS && tMs - this.lastSearch >= SEARCH_AGAIN_MS) {
+        this.doubts++;
+        this.lastSearch = tMs;
+        better = findBoard(frame, [this.kind]);
+      }
+    }
+    if (!better) return view;
+    this.doubts = 0;
+    if (shiftOnBoard(this.h, better.h) < POLISH_SHIFT_MM[this.kind]) return view;
+    this.setHomography(better.h);
+    this.coarse = sampleCoarse(frame, this.mapFor(frame));
+    return this.view(frame);
   }
 
   /** Blocked for a while with nothing moving is not a hand. */
@@ -392,8 +432,8 @@ export class Detector {
   /** Looks for the board in the whole picture. Returns the new view if it isn't where it was, `from`. */
   private search(frame: Frame, tMs: number, from: Homography): View | null {
     this.lastSearch = tMs;
-    const found = findBoard(frame);
-    this.lost = found?.kind !== this.kind || cutOff(found.h, frame) > MAX_CUT_OFF;
+    const found = findBoard(frame, [this.kind]);
+    this.lost = !found || cutOff(found.h, frame) > MAX_CUT_OFF;
     if (!found || this.lost || shiftOnBoard(from, found.h) < MOVED_MM) return null;
     this.setHomography(found.h);
     return this.view(frame);
@@ -407,7 +447,7 @@ export class Detector {
   /** From another place, the darts in the board cover other parts of it. */
   private findKnown(view: View, empty: View): void {
     const mask = this.changes(view.rgb, empty);
-    const { tips } = findDarts(mask, findBlobs(mask), this.h, [], null);
+    const { tips } = findDarts(mask, findBlobs(mask), this.h, this.kind, [], null);
     this.known = this.known.map((dart) => {
       const now = tips.find((tip) => isSameTip(tip, dart));
       // Without an area, nothing is concluded from the place where the dart was.
@@ -428,7 +468,7 @@ export class Detector {
       const leftMm2 = sum(left) * MM * MM;
       // After a hand, some difference may stay: another shadow, a field pushed in.
       const hand = this.peakMotion >= HAND_SHARE;
-      if (leftMm2 < MIN_DART_MM2 || (hand && leftMm2 <= MAX_CLUTTER_MM2 && findDarts(sinceEmpty, left, this.h, [], null).tips.length === 0)) {
+      if (leftMm2 < MIN_DART_MM2 || (hand && leftMm2 <= MAX_CLUTTER_MM2 && findDarts(sinceEmpty, left, this.h, this.kind, [], null).tips.length === 0)) {
         return { kind: 'takeout' };
       }
       // The reference may be out of date, for example after a change of the light. But
@@ -446,7 +486,7 @@ export class Detector {
     }
 
     const before = this.known.length > 0 ? this.changes(last.rgb, empty) : null;
-    const { tips, rest, nudged } = findDarts(mask, blobs, this.h, this.known, before);
+    const { tips, rest, nudged } = findDarts(mask, blobs, this.h, this.kind, this.known, before);
     if (this.kind === 'electronic') tips.forEach((tip, i) => (tips[i] = followSoftTip(tip, this.h, view.rgb, last.rgb)));
     if (tips.length === 0 && nudged && sum(rest) * MM * MM <= MAX_CLUTTER_MM2) return { kind: 'nudged' };
     if (tips.length === 0 && clutter <= MAX_CLUTTER_MM2) return { kind: 'unclear' };
@@ -809,7 +849,7 @@ const toMm = (i: number) => ({ x: (i % N) * MM - HALF_MM, y: HALF_MM - Math.floo
  * was knocked by a new one shows up in the mask too, but is not a new dart.
  */
 function findDarts(
-  mask: Uint8Array, blobs: Blob[], h: Homography, known: readonly Shape[], before: Uint8Array | null,
+  mask: Uint8Array, blobs: Blob[], h: Homography, kind: BoardKind, known: readonly Shape[], before: Uint8Array | null,
 ): { tips: Shape[]; rest: Blob[]; nudged: boolean } {
   const tips: Shape[] = [];
   let nudged = false;
@@ -821,16 +861,20 @@ function findDarts(
     const line = longestRun(free, rest.flatMap((b) => b.pixels));
     if (!line) break;
     const on = rest.filter((b) => b.pixels.some((i) => isNear(toMm(i), line)));
-    const tip = readDart(mask, on.flatMap((b) => b.pixels), line, h);
+    const tip = readDart(mask, on.flatMap((b) => b.pixels), line, h, kind);
     if (!tip) break;
+    // Pieces beyond the run that turned out to be the front of the same dart.
+    const whole = { x: tip.xMm, y: tip.yMm, dx: tip.axisX, dy: tip.axisY, from: 40, to: Math.max(40, tip.lengthMm - 40) };
+    on.push(...rest.filter((b) => !on.includes(b) && b.pixels.some((i) => isNear(toMm(i), whole))));
     if (before && known.some((dart) => isNudge(tip, dart, on, before))) {
       nudged = true;
       rest = rest.filter((b) => !on.includes(b));
       for (const b of on) for (const i of b.pixels) free[i] = 0;
       continue;
     }
-    if (tips.length > 0 && (sum(on) * MM * MM < MIN_EXTRA_DART_MM2 || tip.confidence < MIN_EXTRA_CONFIDENCE)) break;
-    tips.push(tip);
+    const beyond = tips.length > 0 && Math.hypot(tip.xMm, tip.yMm) > BOARD_EDGE_MM && sum(on) * MM * MM <= MAX_CLUTTER_MM2;
+    if (!beyond && tips.length > 0 && (sum(on) * MM * MM < MIN_EXTRA_DART_MM2 || tip.confidence < MIN_EXTRA_CONFIDENCE)) break;
+    if (!beyond) tips.push(tip);
     rest = rest.filter((b) => !on.includes(b));
     for (const b of on) for (const i of b.pixels) free[i] = 0;
   }
@@ -923,7 +967,7 @@ function walk(mask: Uint8Array, axis: Axis, start: number, sign: 1 | -1): { end:
 }
 
 /** The tip of the dart on `run`, or null if its pixels can't be a dart. */
-function readDart(mask: Uint8Array, pixels: readonly number[], run: Run, h: Homography): Shape | null {
+function readDart(mask: Uint8Array, pixels: readonly number[], run: Run, h: Homography, kind: BoardKind): Shape | null {
   if (pixels.length * MM * MM > MAX_DART_MM2) return null;
   const points = pixels.map(toMm);
   const offsets = points.map((p) => Math.abs(across(p, run))).sort((a, b) => a - b);
@@ -957,14 +1001,89 @@ function readDart(mask: Uint8Array, pixels: readonly number[], run: Run, h: Homo
     axis = { x: next.x, y: next.y, dx: next.dx * flip, dy: next.dy * flip };
   }
 
-  const tip = lastPixels(mask, axis, along(centre, axis));
-  if (!tip) return null;
+  const seen = lastPixels(mask, axis, along(centre, axis));
+  if (!seen) return null;
+  const { tip, axis: straight } = reachTip(mask, seen, axis, kind);
+  axis = straight;
   const agreement = depthCue * widthCue > 0 ? 1 : 0.6;
   return {
     xMm: tip.x, yMm: tip.y, axisX: axis.dx, axisY: axis.dy,
     confidence: agreement * Math.min(1, length / 80),
     lengthMm: along(centre, axis) + length / 2 - along(tip, axis),
   };
+}
+
+/** How far beyond the place where a dart seems to end its point may still be. */
+const MAX_REACH_MM = 80;
+/** Longest stretch of a dark barrel on a dark field that shows nothing at all. */
+const MAX_DARK_MM = 45;
+/** The steel point shows nearly all of its length, close to the barrel. */
+const MAX_POINT_GAP_MM = 15;
+/** The part of the dart next to the point that gives its final direction. */
+const REACH_FIT_MM = 60;
+
+/**
+ * A dark barrel in front of a dark field leaves only pieces: its rings, its edges and the
+ * steel point. A line fitted to the stem alone misses them by a few millimetres, so look for
+ * them in a cone that widens beyond the end, and draw the line again through what is there.
+ * What is faint may be the steel point or a shadow. It only counts right on the new line.
+ */
+function reachTip(mask: Uint8Array, seen: { x: number; y: number }, axis: Axis, kind: BoardKind): { tip: { x: number; y: number }; axis: Axis } {
+  let best = { tip: seen, axis };
+  let sure = false;
+  if (kind === 'electronic') return best; // Smoothed, and a soft tip is followed by other means.
+  for (let round = 0; round < 3; round++) {
+    const wide = round === 0;
+    const maxGap = wide ? MAX_DARK_MM : MAX_POINT_GAP_MM;
+    const { tip, axis: line } = best;
+    const at = (t: number, off: number): boolean => {
+      const col = Math.round((tip.x - line.dx * t - line.dy * off + HALF_MM) / MM);
+      const row = Math.round((HALF_MM - tip.y + line.dy * t - line.dx * off) / MM);
+      return col >= 0 && row >= 0 && col < N && row < N && (wide ? mask[row * N + col] === STRONG : !!mask[row * N + col]);
+    };
+    /** What changed at t mm beyond the end, inside the cone and beside it. */
+    const slices: { inside: { x: number; y: number }[]; beside: number }[] = [];
+    for (let t = MM; t <= MAX_REACH_MM; t += MM) {
+      const width = !sure ? 3.5 + t * 0.07 : 2 + t * 0.03;
+      const slice: (typeof slices)[number] = { inside: [], beside: 0 };
+      for (let off = -width * 2; off <= width * 2; off += MM) {
+        if (!at(t, off)) continue;
+        if (Math.abs(off) > width) slice.beside++;
+        else slice.inside.push({ x: tip.x - line.dx * t - line.dy * off, y: tip.y - line.dy * t + line.dx * off });
+      }
+      slices.push(slice);
+    }
+    // A piece counts if it goes on for a few millimetres and is slim.
+    let end = -1;
+    for (let i = 0; i < slices.length && (i - end) * MM <= maxGap; i++) {
+      const near = slices.slice(Math.max(0, i - 7), i + 1);
+      const filled = near.filter((s) => s.inside.length > 0).length;
+      const inside = near.reduce((n, s) => n + s.inside.length, 0);
+      const beside = near.reduce((n, s) => n + s.beside, 0);
+      if (slices[i]?.inside.length && filled >= 5 && beside * 2 <= inside) end = i;
+    }
+    if ((end + 1) * MM < 3) {
+      if (wide) continue;
+      return best;
+    }
+
+    const far = (end + 1) * MM;
+    const points = slices.slice(0, end + 1).flatMap((s) => s.inside);
+    for (let t = 0; t < REACH_FIT_MM - far; t += MM) {
+      for (let off = -3.5; off <= 3.5; off += MM) if (at(-t, off)) points.push({ x: tip.x + line.dx * t - line.dy * off, y: tip.y + line.dy * t + line.dx * off });
+    }
+    if (points.length < 25) return best;
+    const next = fitLine(points);
+    const flip = next.dx * line.dx + next.dy * line.dy < 0 ? -1 : 1;
+    const straight = { x: next.x, y: next.y, dx: next.dx * flip, dy: next.dy * flip };
+    // The point itself: the middle of the last thing that was seen.
+    const last = slices.slice(Math.max(0, end - 2), end + 1).flatMap((s) => s.inside);
+    const foot = { x: last.reduce((n, p) => n + p.x, 0) / last.length, y: last.reduce((n, p) => n + p.y, 0) / last.length };
+    const beyond = Math.min(...last.map((p) => along(p, straight))) - along(foot, straight);
+    sure = true;
+    best = { tip: { x: foot.x + straight.dx * beyond, y: foot.y + straight.dy * beyond }, axis: straight };
+  }
+  return best;
 }
 
 /** Where the changed pixels along the axis end, going from `start` towards the tip (falling t). */

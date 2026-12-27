@@ -115,6 +115,26 @@ describe('MissWatch', () => {
     }
   });
 
+  it('does not take the camera adapting to the light for a dart', () => {
+    const w = start();
+    // A little in a hundred cells, and a few that change completely.
+    const lines = Array.from({ length: 16 }, (_, i) => ({ x: 42 + i * 6, y: 108, w: 1, h: 96 }));
+    for (let i = 0; i < 4; i++) w.frame(i % 2 ? [] : [...lines, dart(90, 160)]);
+    w.still(15);
+    w.see('same');
+    expect(w.misses).toBe(0);
+  });
+
+  it('does not take an arm that is taken away beside the board for a dart', () => {
+    const w = start();
+    const arm = { x: 145, y: 130, w: 21, h: 28 };
+    for (let i = 0; i < 40; i++) w.frame([{ ...arm, x: arm.x + Math.max(0, 14 - i) }]);
+    w.move([{ ...arm, x: arm.x + 12, w: 9 }]);
+    w.still(15);
+    w.see('same');
+    expect(w.misses).toBe(0);
+  });
+
   it('ignores what happens right after a touch or a hand', () => {
     const w = start();
     w.touch();

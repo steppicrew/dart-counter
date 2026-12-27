@@ -1,7 +1,7 @@
 // One WebRTC connection between two phones on the same network, without any server.
 
 import { parseMessage, type ProtocolMessage } from '../protocol/messages.ts';
-import { encodeSignal, readSdp, writeSdp, type Signal } from './signal.ts';
+import { compareNetworks, encodeSignal, networkOf, readSdp, writeSdp, type Networks, type Signal } from './signal.ts';
 
 const PING_MS = 2000;
 /** Silent for this long: treat the other phone as gone, until it speaks again. */
@@ -12,6 +12,8 @@ const GATHER_MS = 2500;
 export interface PeerHandlers {
   onMessage: (msg: ProtocolMessage) => void;
   onAlive: (alive: boolean) => void;
+  /** What happens while connecting, for the log. No complete addresses. */
+  onTrace: (what: string, data: object) => void;
 }
 
 /**
@@ -24,6 +26,9 @@ export class Peer {
   private lastHeard = 0;
   private alive = false;
   private closed = false;
+  private local: Signal | null = null;
+  /** Known once both phones have seen each other's code. */
+  networks: Networks = 'unknown';
   private readonly timer: number;
   private readonly handlers: PeerHandlers;
   private readonly id: string;
@@ -31,6 +36,12 @@ export class Peer {
   private constructor(id: string, handlers: PeerHandlers) {
     this.id = id;
     this.handlers = handlers;
+    this.pc.addEventListener('iceconnectionstatechange', () => {
+      handlers.onTrace('ice', { state: this.pc.iceConnectionState });
+    });
+    this.pc.addEventListener('connectionstatechange', () => {
+      handlers.onTrace('connection', { state: this.pc.connectionState });
+    });
     this.timer = window.setInterval(() => {
       this.send({ v: 1, type: 'ping' });
       if (this.alive && performance.now() - this.lastHeard > LOST_MS) this.setAlive(false);
@@ -59,7 +70,9 @@ export class Peer {
       };
       await peer.pc.setRemoteDescription({ type: 'offer', sdp: writeSdp(offer) });
       await peer.pc.setLocalDescription(await peer.pc.createAnswer());
-      return { peer, code: await peer.localCode('answer') };
+      const code = await peer.localCode('answer');
+      peer.compare(offer);
+      return { peer, code };
     } catch (e) {
       peer.close();
       throw e;
@@ -70,7 +83,14 @@ export class Peer {
   async accept(answer: Signal): Promise<boolean> {
     if (answer.kind !== 'answer' || answer.id !== this.id || this.pc.signalingState !== 'have-local-offer') return false;
     await this.pc.setRemoteDescription({ type: 'answer', sdp: writeSdp(answer) });
+    this.compare(answer);
     return true;
+  }
+
+  private compare(remote: Signal): void {
+    if (this.local) this.networks = compareNetworks(this.local, remote);
+    const describe = (s: Signal | null) => s?.hosts.map((h) => networkOf(h.address) ?? (h.address.endsWith('.local') ? 'hidden' : h.address.includes(':') ? 'ipv6' : 'other'));
+    this.handlers.onTrace('networks', { result: this.networks, own: describe(this.local), other: describe(remote) });
   }
 
   send(msg: ProtocolMessage): void {
@@ -126,6 +146,7 @@ export class Peer {
     }
     const signal = readSdp(kind, this.id, pc.localDescription?.sdp ?? '');
     if (!signal || signal.hosts.length === 0) throw new Error('no local network address');
+    this.local = signal;
     return encodeSignal(signal);
   }
 }

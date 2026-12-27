@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { removeCamera, useHostStore } from './hostStore.ts';
 import { PairDialog } from './PairDialog.tsx';
@@ -31,7 +32,8 @@ export function CameraList() {
         );
       })}
       <button type="button" onClick={() => { setPairing(true); }}>{t('link.add')}</button>
-      {pairing && <PairDialog onClose={() => { setPairing(false); }} />}
+      {/* On top of the page: beside the live picture, the buttons after it would lie over the dialog. */}
+      {pairing && createPortal(<PairDialog onClose={() => { setPairing(false); }} />, document.body)}
     </section>
   );
 }

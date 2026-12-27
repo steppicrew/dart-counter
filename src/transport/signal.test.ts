@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseMessage } from '../protocol/messages.ts';
-import { decodeSignal, encodeSignal, joinUrl, readSdp, signalIn, writeSdp, type Signal } from './signal.ts';
+import { compareNetworks, decodeSignal, encodeSignal, joinUrl, readSdp, signalIn, writeSdp, type Signal } from './signal.ts';
 
 const signal: Signal = {
   kind: 'offer',
@@ -31,6 +31,19 @@ describe('signal', () => {
     for (const text of ['', 'https://example.org', 'WIFI:S:x;;', 'AAAA', btoa('1 o a b c d')]) expect(signalIn(text)).toBeNull();
     expect(decodeSignal(encodeSignal({ ...signal, ufrag: 'a\r\na=x' }))).toBeNull();
     expect(decodeSignal(encodeSignal({ ...signal, hosts: [{ address: '1.1.1.1\r\n', port: 5 }] }))).toBeNull();
+  });
+});
+
+describe('compareNetworks', () => {
+  const at = (...addresses: string[]): Signal => ({ ...signal, hosts: addresses.map((address) => ({ address, port: 5000 })) });
+  it('tells phones on one network from phones on two', () => {
+    expect(compareNetworks(at('192.168.178.20'), at('10.63.1.2', '192.168.178.31'))).toBe('same');
+    expect(compareNetworks(at('192.168.178.20'), at('192.168.179.31'))).toBe('different');
+    expect(compareNetworks(at('2003:e5:1:2:a:b:c:d', '192.168.1.2'), at('2003:e5:1:2:1:2:3:4'))).toBe('same');
+  });
+  it('does not guess from hidden or mobile addresses', () => {
+    expect(compareNetworks(at('192.168.178.20'), at('0b6c2c2e-7a5e.local'))).toBe('unknown');
+    expect(compareNetworks(at('192.168.178.20'), at('100.72.3.4', 'fe80::1'))).toBe('unknown');
   });
 });
 

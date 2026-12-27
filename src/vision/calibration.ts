@@ -39,6 +39,8 @@ interface EdgePoint {
   nx: number;
   ny: number;
   change: Rgb;
+  /** Edges of the same make: see `matchShare`. */
+  group: string;
 }
 
 const minus = (a: Rgb, b: Rgb): Rgb => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -58,7 +60,7 @@ function steelEdges(): EdgePoint[] {
     const mid = i * SEGMENT_ANGLE_DEG;
     for (const offset of [-5, 0, 5]) {
       const dir = polarToBoard(1, mid + offset);
-      const add = (r: number, change: Rgb) => edges.push({ x: dir.x * r, y: dir.y * r, nx: dir.x, ny: dir.y, change });
+      const add = (r: number, change: Rgb) => edges.push({ x: dir.x * r, y: dir.y * r, nx: dir.x, ny: dir.y, change, group: `ring ${r} ${i % 2}` });
       add(RADII.trebleInner, minus(ring, single));
       add(RADII.trebleOuter, minus(single, ring));
       add(RADII.doubleInner, minus(ring, single));
@@ -68,10 +70,10 @@ function steelEdges(): EdgePoint[] {
     const wire = mid + SEGMENT_ANGLE_DEG / 2;
     const n = polarToBoard(1, wire + 90);
     for (const r of [50, 65, 80, 92, 115, 130, 145, 157]) {
-      edges.push({ ...polarToBoard(r, wire), nx: n.x, ny: n.y, change: minus(nextSingle, single) });
+      edges.push({ ...polarToBoard(r, wire), nx: n.x, ny: n.y, change: minus(nextSingle, single), group: `field ${i % 2}` });
     }
     for (const r of [103, 166]) {
-      edges.push({ ...polarToBoard(r, wire), nx: n.x, ny: n.y, change: minus(nextRing, ring) });
+      edges.push({ ...polarToBoard(r, wire), nx: n.x, ny: n.y, change: minus(nextRing, ring), group: `in ring ${i % 2}` });
     }
   }
   return edges;
@@ -91,7 +93,7 @@ function electronicEdges(): EdgePoint[] {
       for (const offset of [-5, -2.5, 0, 2.5, 5]) {
         const dir = polarToBoard(1, mid + offset);
         for (const [r, change] of [[94.1, darker], [111.2, lighter], [156.9, darker]] as const) {
-          edges.push({ x: dir.x * r, y: dir.y * r, nx: dir.x, ny: dir.y, change });
+          edges.push({ x: dir.x * r, y: dir.y * r, nx: dir.x, ny: dir.y, change, group: `ring ${r}` });
         }
       }
     }
@@ -100,7 +102,7 @@ function electronicEdges(): EdgePoint[] {
     for (const r of [45, 55, 65, 75, 85, 120, 130, 140, 150]) {
       const p = polarToBoard(r, wire);
       const side = i % 2 === 0 ? HALF_WEB_MM : -HALF_WEB_MM;
-      edges.push({ x: p.x + n.x * side, y: p.y + n.y * side, nx: n.x, ny: n.y, change: i % 2 === 0 ? lighter : darker });
+      edges.push({ x: p.x + n.x * side, y: p.y + n.y * side, nx: n.x, ny: n.y, change: i % 2 === 0 ? lighter : darker, group: `field ${i % 2}` });
     }
   }
   return edges;
@@ -113,24 +115,71 @@ export interface Refined {
 }
 
 /** Below this share of matched edges the result is not trusted. */
-export const MIN_QUALITY = 0.55;
+export const MIN_QUALITY = 0.65;
 
 const STEP_MM = 0.5;
+/** How far to look for an edge when judging the result, how far a group may be shifted, and an edge within it. */
+const JUDGE_MM = 5;
+const MAX_GROUP_MM = 3.2;
+const GOOD_MM = 1.5;
+/** From this search range on, the alignment is good enough to tell what is typical for the board. */
+const EVEN_OUT_MM = 5;
 
 /** Pulls `h` onto the board of this kind in `frame`. Returns null when the board isn't recognisable there. */
 export function refineHomography(frame: Frame, h: Homography, kind: BoardKind, searchMm: readonly number[] = [10, 7, 5, 3, 3]): Refined | null {
-  let result: Refined | null = { h, quality: 0 };
+  let result: { h: Homography } | null = { h };
   for (const range of searchMm) result = result && refineOnce(frame, EDGES[kind], result.h, range);
-  return result && result.quality >= MIN_QUALITY ? result : null;
+  if (!result) return null;
+  const quality = matchShare(frame, EDGES[kind], result.h);
+  return quality >= MIN_QUALITY ? { h: result.h, quality } : null;
 }
 
-function refineOnce(frame: Frame, edges: readonly EdgePoint[], h: Homography, range: number): Refined | null {
+/**
+ * Share of the edges that are where they should be. No two makes of board are alike: thick
+ * bright wires and rings painted wider than the wires shift all edges of one kind by the same
+ * 1 to 3 mm. That is no error, so each edge is compared with the others of its group.
+ */
+function matchShare(frame: Frame, edges: readonly EdgePoint[], h: Homography): number {
+  const groups = new Map<string, number[]>();
+  for (const edge of edges) {
+    const offsets = groups.get(edge.group) ?? [];
+    groups.set(edge.group, offsets);
+    const offset = findEdge(frame, h, edge, JUDGE_MM);
+    if (offset !== null) offsets.push(offset);
+  }
+  let good = 0;
+  for (const offsets of groups.values()) {
+    const usual = median(offsets);
+    if (Math.abs(usual) < MAX_GROUP_MM) good += offsets.filter((o) => Math.abs(o - usual) < GOOD_MM).length;
+  }
+  return good / edges.length;
+}
+
+/**
+ * Takes out what is typical for this make of board (see `matchShare`), so that the edges agree
+ * on one place. What rings, or wires, have in common stays: that is the size and the turn.
+ */
+function evenOut(found: { edge: EdgePoint; offset: number }[]): void {
+  const usual = new Map<string, number>();
+  for (const { group } of new Set(found.map((f) => f.edge))) {
+    if (!usual.has(group)) usual.set(group, median(found.filter((f) => f.edge.group === group).map((f) => f.offset)));
+  }
+  const family = (group: string) => group.replace(/ [\d.]+.*/, '');
+  for (const f of found) {
+    const own = usual.get(f.edge.group) ?? 0;
+    const relatives = [...usual].filter(([group]) => family(group) === family(f.edge.group)).map(([, v]) => v);
+    f.offset -= own - relatives.reduce((a, b) => a + b, 0) / relatives.length;
+  }
+}
+
+function refineOnce(frame: Frame, edges: readonly EdgePoint[], h: Homography, range: number): { h: Homography } | null {
   const found: { edge: EdgePoint; offset: number }[] = [];
   for (const edge of edges) {
     const offset = findEdge(frame, h, edge, range);
     if (offset !== null) found.push({ edge, offset });
   }
   if (found.length < edges.length * 0.3) return null;
+  if (range <= EVEN_OUT_MM) evenOut(found);
 
   // Gauss-Newton on the eight free parameters, with board and pixels scaled to ~1.
   const bs = 170;
@@ -138,11 +187,9 @@ function refineOnce(frame: Frame, edges: readonly EdgePoint[], h: Homography, ra
   const p = [h[0] * bs, h[1] * bs, h[2], h[3] * bs, h[4] * bs, h[5], h[6] * bs * ps, h[7] * bs * ps].map((v) => v / h[8] / ps);
   const ata = new Array<number>(64).fill(0);
   const atb = new Array<number>(8).fill(0);
-  let good = 0;
   // Robust weighting: neighbours pull together, a mark mistaken for an edge doesn't.
   const spread = Math.max(0.6, median(found.map((f) => Math.abs(f.offset))) * 2);
   for (const { edge, offset } of found) {
-    if (Math.abs(offset) < 1.5) good++;
     const at = project(h, edge.x, edge.y);
     const ahead = project(h, edge.x + edge.nx, edge.y + edge.ny);
     // Across the edge in the image: only this component is observable.
@@ -174,7 +221,6 @@ function refineOnce(frame: Frame, edges: readonly EdgePoint[], h: Homography, ra
   const [q0 = 0, q1 = 0, q2 = 0, q3 = 0, q4 = 0, q5 = 0, q6 = 0, q7 = 0] = q;
   return {
     h: [(q0 * ps) / bs, (q1 * ps) / bs, q2 * ps, (q3 * ps) / bs, (q4 * ps) / bs, q5 * ps, q6 / bs, q7 / bs, 1],
-    quality: good / edges.length,
   };
 }
 

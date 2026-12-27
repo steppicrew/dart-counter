@@ -50,6 +50,12 @@ const MAX_SOLID = 0.5;
 const HAND_CELLS = 30;
 /** Changes in this share of the surroundings: the phone was knocked, or the light switched. */
 const MAX_NEAR_SHARE = 0.35;
+/**
+ * When the camera adapts to the light, a bit changes in very many places. A dart is small,
+ * and a good part of what it changes is changed completely.
+ */
+const MANY_CELLS = 60;
+const MIN_SOLID_SHARE = 0.08;
 /** Nobody throws so soon after a hand was at the board, or after touching the phone. */
 const HAND_MS = 3000;
 const TOUCH_MS = 1500;
@@ -85,6 +91,8 @@ export class MissWatch {
   private thrown: { start: number; end: number } | null = null;
   private handAt = -Infinity;
   private touchedAt = -Infinity;
+  /** When something moved near the board that was no throw. */
+  private otherAt = -Infinity;
   private dartAt = -Infinity;
 
   constructor(h: Homography, pictureWidth: number) {
@@ -138,7 +146,10 @@ export class MissWatch {
       const { start, last } = this.stir;
       if (this.isThrow(this.stir)) this.thrown = { start, end: last };
       // A hand right after it: that was its beginning.
-      else if (this.stir.solid >= MIN_SOLID) this.thrown = null;
+      else if (this.stir.solid >= MIN_SOLID) {
+        this.thrown = null;
+        this.otherAt = last;
+      }
       this.stir = null;
     }
     if (board + near < MIN_CELLS) return;
@@ -177,9 +188,11 @@ export class MissWatch {
   private isThrow({ start, last, reached, solid, peak, solidAtPeak, nearShare }: Stir): boolean {
     if (start - this.handAt < HAND_MS || start - this.touchedAt < TOUCH_MS) return false;
     if (nearShare > MAX_NEAR_SHARE || (solidAtPeak > HAND_CELLS && solidAtPeak > peak * MAX_SOLID)) return false;
+    if (peak > MANY_CELLS && solidAtPeak < peak * MIN_SOLID_SHARE) return false;
     // A stir in a single frame is a glitch of the camera.
     if (last === start || solid < MIN_SOLID) return false;
-    if (reached === null) return last - start <= MAX_PASS_MS;
+    // Beside the board, an arm that is taken away looks like a dart.
+    if (reached === null) return last - start <= MAX_PASS_MS && start - this.otherAt >= HAND_MS;
     return reached - start <= REACH_MS && last - start <= MAX_STIR_MS;
   }
 
