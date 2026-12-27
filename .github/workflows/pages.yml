@@ -1,4 +1,6 @@
 # Publishes the PWA to GitHub Pages, so iPhones can install it from a public HTTPS URL.
+# A branch called "next", if there is one, is published too, as a test version under /next/.
+# A push to it starts this through next.yml; Pages only accepts deployments from main.
 # Needs Settings > Pages > Source: "GitHub Actions" (repository admin, once).
 name: Deploy to GitHub Pages
 
@@ -35,6 +37,22 @@ jobs:
       # The site lives under /dart-counter/, not at the root. Only this build gets the
       # base path, so dev and preview stay at http://localhost:5173/.
       - run: pnpm build --base "${BASE_PATH}/"
+        env:
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}
+      # The test version. Whatever goes wrong here, the real one is published all the same.
+      - id: next
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          ref: next
+          path: next
+      - if: steps.next.outcome == 'success'
+        continue-on-error: true
+        working-directory: next
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build --mode next --base "${BASE_PATH}/next/"
+          mv dist ../dist/next
         env:
           BASE_PATH: ${{ steps.pages.outputs.base_path }}
       - uses: actions/upload-pages-artifact@v5

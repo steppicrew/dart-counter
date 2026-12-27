@@ -74,7 +74,7 @@ describe('detector', () => {
     expect(rig.show([], { gain: 1.1 }, 8).events).toEqual([]);
   });
 
-  it('reports three darts once each, then the takeout', { timeout: 20_000 }, () => {
+  it('reports three darts once each, then the takeout', () => {
     const rig = new Rig(cam);
     const rnd = random(3);
     const spots = [fieldCenter(20, 'treble'), fieldCenter(5, 'outerSingle'), fieldCenter(3, 'double')];
