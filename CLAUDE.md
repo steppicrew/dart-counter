@@ -2,12 +2,12 @@
 
 "Doublecheck" is the working title of the app, used in every user-visible place (manifest, title, store listing). It is a brand name and is not translated. The GitHub repo is still called `dart-counter`.
 
-**Status, 2026-12-27.** The app is public (see "Public deployment") and does: X01 with manual scoring, live scoring with one camera, several camera phones paired by QR code, steel and electronic boards, recordings and a log for finding errors. What is confirmed how:
+**Status, 2026-12-27.** The app is public (see "Public deployment") and does: X01 with manual scoring, live scoring with one camera, several camera phones paired by QR code, a tablet as scoreboard, steel and electronic boards, recordings and a log for finding errors. What is confirmed how:
 
 - **Real board, replayed:** the two videos we have of an electronic G-40C are scored correctly (two darts, a bounce-out and a takeout; three darts of which one knocks another). So are both videos of a two-phone game (six darts, a bounce-out and two takeouts).
 - **Real steel-tip board, replayed:** five videos of a Winmau Masters Pro on a fence outdoors (2026-12-27). On the day, the app never found that board by itself, and hand alignment was up to 5 mm off. With the fixes since then it is found in nearly every frame, the darts, takeouts and three bounce-outs in the videos are scored plausibly (checked on stills), also when the picture is shifted artificially.
 - **Real phones:** pairing and scoring with two phones worked. In that game one phone had stopped reporting and a bounce-out wasn't counted. Counting misses, realigning by itself and the warning when the board is out of the picture are tested on those recordings and in Chromium, not yet on phones.
-- **Not confirmed:** a phone hotspot, and those fixes on a phone. On 2026-12-27 two phones on the same Wi-Fi did not connect after both codes were scanned; the cause is unknown, see "WebRTC without internet".
+- **Not confirmed:** the tablet as scoreboard (tested only in Chromium, two browser contexts over WebRTC), a phone hotspot, and those fixes on a phone. On 2026-12-27 two phones on the same Wi-Fi did not connect after both codes were scanned; the cause is unknown, see "WebRTC without internet".
 - **Steel-tip boards matter most** to the people who test; electronic boards come second.
 
 Read this file in full before you write any code, and keep it up to date as decisions change.
@@ -99,6 +99,11 @@ scripts/        brand.ts: icons and store graphics
 
 - **Host:** runs game logic and fusion, shows the scoreboard. Can also be a camera.
 - **Camera:** runs capture + vision, sends detection reports to the host. A phone can be host and camera at the same time.
+- **Display:** a tablet, say, linked to the host by the same QR handshake (`#show=…` instead of `#join=…`; the host chooses the role). It shows the score and takes corrections, so that nobody touches the phone that films.
+  - It keeps no game of its own. After every change the host sends the config, the darts and what the cameras do (`game`), and `DisplayScreen` replays them. `Score.tsx` and `useTurn.ts` are shared with the play screen.
+  - Every tap goes to the host as a `command`, handled in `PlayScreen` (`onDisplay`). It carries the number of darts the display knew of, and is ignored if that has changed since, so a double tap or a dart seen meanwhile does no harm. Corrections go by the dart's index instead.
+  - Commands count only from devices invited as a display. Displays are kept apart from cameras in `hostStore`, so fusion never waits for them.
+  - While cameras score, the board on the display is locked until a dart is selected or "Enter by hand" is on. New games are set up on the host only.
 
 ### From picture to score
 
@@ -162,7 +167,7 @@ Today there is one implementation, `Peer` in `transport/peer.ts`: one WebRTC con
 - `webrtc`: default, works in the PWA on Android and iPhone, and mixed.
 - `nearby`: only available in the Capacitor Android build. Feature-detect with `Capacitor.isNativePlatform()` and the plugin's presence.
 
-Messages are small JSON (a few hundred bytes per throw), with a `v` protocol version field. Types: `ping`, `state`, `event`, `log` (camera to host), `turn` and `cleared` (host to camera). Unknown messages are ignored, so an older version keeps working when a type is added. Images are never sent.
+Messages are small JSON (a few hundred bytes per throw), with a `v` protocol version field. Types: `ping`, `state`, `event`, `log` (camera to host), `turn` and `cleared` (host to camera), `game` (host to display, up to some 10 kB in a long game, with player names) and `command` (display to host). Unknown messages are ignored, so an older version keeps working when a type is added. Images are never sent.
 
 ### WebRTC without internet (QR handshake)
 

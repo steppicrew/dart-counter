@@ -1,11 +1,16 @@
 import { useTranslation } from 'react-i18next';
 import { threeDartAverage, type X01State } from '../game/x01.ts';
 import { formatAverage } from './format.ts';
-import { useGameStore } from './gameStore.ts';
 
-export function WinOverlay({ game, winner }: { game: X01State; winner: number }) {
+export function WinOverlay({ game, winner, onRematch, onUndo, onQuit }: {
+  game: X01State;
+  winner: number;
+  onRematch: () => void;
+  onUndo: () => void;
+  /** Missing on a display: a new game is set up on the main phone. */
+  onQuit?: () => void;
+}) {
   const { t, i18n } = useTranslation();
-  const { rematch, quit, undo } = useGameStore.getState();
   const player = game.players[winner];
   if (!player) return null;
 
@@ -19,13 +24,15 @@ export function WinOverlay({ game, winner }: { game: X01State; winner: number })
             avg: formatAverage(threeDartAverage(player, game.config.startScore), i18n.language),
           })}
         </p>
-        <button type="button" className="primary" onClick={rematch}>
+        <button type="button" className="primary" onClick={onRematch}>
           {t('win.rematch')}
         </button>
-        <button type="button" onClick={quit}>
-          {t('win.newGame')}
-        </button>
-        <button type="button" onClick={undo}>
+        {onQuit && (
+          <button type="button" onClick={onQuit}>
+            {t('win.newGame')}
+          </button>
+        )}
+        <button type="button" onClick={onUndo}>
           {t('win.undo')}
         </button>
       </div>

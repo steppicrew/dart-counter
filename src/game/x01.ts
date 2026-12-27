@@ -20,6 +20,14 @@ export interface X01Config {
 /** What the game needs from a dart. A miss is segment 0, multiplier 0. */
 export type Dart = Pick<Hit, 'segment' | 'multiplier'>;
 
+/** A dart as entered: the score plus, when tapped on the board or seen by a camera, where it landed. */
+export interface ThrownDart extends Dart {
+  xMm?: number;
+  yMm?: number;
+  /** Seen by a camera so close to a wire that the score may be wrong. */
+  unsure?: boolean;
+}
+
 export interface Turn {
   player: number;
   /** Index of this turn's first dart in the dart list. */

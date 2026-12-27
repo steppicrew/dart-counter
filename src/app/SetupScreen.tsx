@@ -120,7 +120,7 @@ export function SetupScreen({ onJoin }: { onJoin: () => void }) {
         {t('setup.start')}
       </button>
       <button type="button" onClick={onJoin}>
-        {t('join.title')}
+        {t('setup.join')}
       </button>
     </main>
   );

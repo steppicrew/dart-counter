@@ -3,6 +3,8 @@
 // A browser's session description is over 500 characters, most of it the same for every
 // data-channel-only connection. Only what differs is sent; the rest is filled in again.
 
+import type { Role } from '../protocol/messages.ts';
+
 export interface Signal {
   kind: 'offer' | 'answer';
   /** Same in an offer and its answer, to catch a QR code from another attempt. */
@@ -111,15 +113,21 @@ export function compareNetworks(a: Signal, b: Signal): Networks {
   return v4(ours) && v4(theirs) ? 'different' : 'unknown';
 }
 
-const JOIN = '#join=';
+/** The link also says what the other device is for. */
+const LINKS: Record<Role, string> = { camera: '#join=', display: '#show=' };
 
-/** Link for the camera phone: its own camera app opens it, no scanner needed. */
-export function joinUrl(appUrl: string, offer: string): string {
-  return `${appUrl}${JOIN}${offer}`;
+/** Link for the other device: its own camera app opens it, no scanner needed. */
+export function joinUrl(appUrl: string, offer: string, role: Role): string {
+  return `${appUrl}${LINKS[role]}${offer}`;
+}
+
+/** What a scanned text or address invites to, or null if it is not one of our links. */
+export function roleIn(text: string): Role | null {
+  return text.includes(LINKS.camera) ? 'camera' : text.includes(LINKS.display) ? 'display' : null;
 }
 
 /** The signal in a scanned text or address: a join link or a bare code. */
 export function signalIn(text: string): Signal | null {
-  const at = text.indexOf(JOIN);
-  return decodeSignal(at < 0 ? text : text.slice(at + JOIN.length));
+  const role = roleIn(text);
+  return decodeSignal(role ? text.slice(text.indexOf(LINKS[role]) + LINKS[role].length) : text);
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { Role } from '../../protocol/messages.ts';
 import { joinUrl, type Networks, type Signal } from '../../transport/signal.ts';
 import { acceptAnswer, cancelInvite, invite, pendingNetworks } from './hostStore.ts';
 import { QrCode } from './QrCode.tsx';
@@ -12,9 +13,10 @@ type Step = 'intro' | 'show' | 'scan' | 'connecting' | 'failed';
 /** After the answer was scanned, a connection on the same network takes a second or two. */
 const CONNECT_MS = 20_000;
 
-/** Host side: show the invitation, then scan the camera phone's answer. */
-export function PairDialog({ onClose }: { onClose: () => void }) {
+/** Host side: show the invitation, then scan the other device's answer. */
+export function PairDialog({ role, onClose }: { role: Role; onClose: () => void }) {
   const { t } = useTranslation();
+  const title = t(role === 'display' ? 'link.addDisplay' : 'link.add');
   const { stream, error, open } = useCameraStream();
   const [step, setStep] = useState<Step>('intro');
   const [code, setCode] = useState('');
@@ -38,7 +40,7 @@ export function PairDialog({ onClose }: { onClose: () => void }) {
     if (!stream && !(await open())) return;
     setNetworks('unknown');
     try {
-      setCode(await invite(onClose));
+      setCode(await invite(role, onClose));
       setStep('show');
     } catch {
       setNetworks('none');
@@ -64,19 +66,19 @@ export function PairDialog({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <div className="link-dialog" role="dialog" aria-modal="true" aria-label={t('link.add')}>
-      <h2>{t('link.add')}</h2>
+    <div className="link-dialog" role="dialog" aria-modal="true" aria-label={title}>
+      <h2>{title}</h2>
       {step === 'intro' && (
         <>
           <p>{t('link.network')}</p>
-          <p>{t('link.placement')}</p>
+          <p>{t(role === 'display' ? 'link.displayIntro' : 'link.placement')}</p>
           <button type="button" className="primary" onClick={() => void start()}>{t('link.next')}</button>
         </>
       )}
       {step === 'show' && (
         <>
           <p>{t('link.showOffer')}</p>
-          <QrCode text={joinUrl(location.origin + import.meta.env.BASE_URL, code)} label={t('link.qr')} />
+          <QrCode text={joinUrl(location.origin + import.meta.env.BASE_URL, code, role)} label={t('link.qr')} />
           <button type="button" className="primary" onClick={() => { setStep('scan'); }}>{t('link.scanAnswer')}</button>
         </>
       )}
