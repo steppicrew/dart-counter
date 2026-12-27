@@ -30,8 +30,14 @@ const NOISE_FACTOR = 3;
 
 /** The board with its ring of numbers. */
 const BOARD_MM = 225;
-/** Beyond this, people walk by. */
 const NEAR_MM = 350;
+/**
+ * Out to here a dart that went well past the board is noticed too. People stand and walk
+ * there, so these throws are judged apart and more strictly.
+ */
+const FAR_MM = 650;
+/** A dart that far off is small; anything larger is somebody. */
+const MAX_FAR_CELLS = 24;
 
 const MIN_CELLS = 2;
 /** This many cells of the board itself must change for a dart that touched it. */
@@ -65,6 +71,7 @@ const GIVE_UP_MS = 5000;
 const OUTSIDE = 0;
 const NEAR = 1;
 const BOARD = 2;
+const FAR = 3;
 
 interface Stir {
   start: number;
@@ -87,6 +94,9 @@ export class MissWatch {
   private noise: Float32Array | null = null;
   private before: Uint8Array | null = null;
   private stir: Stir | null = null;
+  private farStir: Stir | null = null;
+  /** When something moved in the wider surroundings that was no throw. */
+  private farOtherAt = -Infinity;
   /** A throw that is over, until the detector has looked at the board. */
   private thrown: { start: number; end: number } | null = null;
   private handAt = -Infinity;
@@ -104,6 +114,7 @@ export class MissWatch {
   touched(tMs: number): void {
     this.touchedAt = tMs;
     this.stir = null;
+    this.farStir = null;
   }
 
   /** Takes the next video frame. */
@@ -119,6 +130,8 @@ export class MissWatch {
 
     let board = 0;
     let near = 0;
+    let far = 0;
+    let farSolid = 0;
     let all = 0;
     let solid = 0;
     for (let cy = 0; cy < rows; cy++) {
@@ -139,6 +152,10 @@ export class MissWatch {
         const zone = this.zones[c];
         if (zone === BOARD) board++;
         else if (zone === NEAR) near++;
+        else if (zone === FAR) {
+          far++;
+          if (share > SOLID_SHARE) farSolid++;
+        }
       }
     }
 
@@ -152,6 +169,7 @@ export class MissWatch {
       }
       this.stir = null;
     }
+    this.lookFar(far, farSolid, tMs);
     if (board + near < MIN_CELLS) return;
     this.stir ??= { start: tMs, last: tMs, reached: null, solid: 0, peak: 0, solidAtPeak: 0, nearShare: 0 };
     const { stir } = this;
@@ -165,6 +183,25 @@ export class MissWatch {
     stir.nearShare = Math.max(stir.nearShare, near / this.nearCells);
   }
 
+  /** A dart that goes past at a distance: short, small, and nothing else moves there for a while. */
+  private lookFar(cells: number, solid: number, tMs: number): void {
+    const { farStir } = this;
+    if (farStir && tMs - farStir.last > QUIET_MS) {
+      const { start, last, peak } = farStir;
+      const quiet = !this.stir && start - Math.max(this.otherAt, this.farOtherAt) >= HAND_MS;
+      const allowed = start - this.handAt >= HAND_MS && start - this.touchedAt >= TOUCH_MS;
+      const isDart = last > start && last - start <= MAX_PASS_MS && farStir.solid >= MIN_SOLID && peak <= MAX_FAR_CELLS;
+      if (isDart && quiet && allowed) this.thrown ??= { start, end: last };
+      else if (!isDart) this.farOtherAt = last;
+      this.farStir = null;
+    }
+    if (cells < MIN_CELLS) return;
+    this.farStir ??= { start: tMs, last: tMs, reached: null, solid: 0, peak: 0, solidAtPeak: 0, nearShare: 0 };
+    this.farStir.last = tMs;
+    this.farStir.solid = Math.max(this.farStir.solid, solid);
+    this.farStir.peak = Math.max(this.farStir.peak, cells);
+  }
+
   /** Takes what the detector says about the frame of `tMs`. True: the last throw left no dart. */
   judge(result: Pick<DetectorResult, 'status' | 'seen' | 'events' | 'homography'>, tMs: number): boolean {
     if (result.homography !== this.h) {
@@ -172,7 +209,7 @@ export class MissWatch {
       this.zones = null;
     }
     const { seen, status } = result;
-    if (seen === 'blocked' || seen === 'takeout' || seen === 'removed' || seen === 'realigned' || status === 'noBoard') this.handAt = tMs;
+    if (seen === 'blocked' || seen === 'takeout' || seen === 'removed' || seen === 'uncovered' || seen === 'realigned' || status === 'noBoard') this.handAt = tMs;
     if (result.events.some((e) => e.type === 'dart')) this.dartAt = tMs;
     const { thrown } = this;
     if (!thrown || this.stir || tMs <= thrown.end) return false;
@@ -208,7 +245,7 @@ export class MissWatch {
         const y = (cy + 0.5) * CELL * scale;
         const w = back[6] * x + back[7] * y + back[8];
         const r = Math.hypot(back[0] * x + back[1] * y + back[2], back[3] * x + back[4] * y + back[5]) / Math.abs(w);
-        const zone = r < BOARD_MM ? BOARD : r < NEAR_MM ? NEAR : OUTSIDE;
+        const zone = r < BOARD_MM ? BOARD : r < NEAR_MM ? NEAR : r < FAR_MM ? FAR : OUTSIDE;
         zones[cy * cols + cx] = zone;
         if (zone === NEAR) this.nearCells++;
       }

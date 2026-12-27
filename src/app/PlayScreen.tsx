@@ -1,5 +1,5 @@
 import { clsx } from 'clsx';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { completedTurns, leftNothing, missesOnTakeout, waitingForTakeout } from '../game/autoScore.ts';
 import { scoreAt } from '../board/geometry.ts';
@@ -8,8 +8,10 @@ import type { GameState } from '../game/games.ts';
 import type { FusionEvent } from '../fusion/fusion.ts';
 import { useShallow } from 'zustand/react/shallow';
 import { CameraPanel } from './camera/CameraPanel.tsx';
+import { CameraBar } from './link/CameraBar.tsx';
 import { CameraList } from './link/CameraList.tsx';
-import { clearBoard, listen, listenToDisplays, OWN_CAMERA, reportOwn, setOwnState, setWaiting, showOnDisplays, useHostStore } from './link/hostStore.ts';
+import { LostDevices } from './link/LostDevices.tsx';
+import { camerasOf, clearBoard, listen, listenToDisplays, namesOf, OWN_CAMERA, reportOwn, setOwnState, setWaiting, showOnDisplays, useHostStore } from './link/hostStore.ts';
 import { Board } from './board/Board.tsx';
 import { useGameStore } from './gameStore.ts';
 import { Scoreboard, TurnView } from './Score.tsx';
@@ -119,6 +121,9 @@ export function PlayScreen({ game }: { game: GameState }) {
   const clears = useHostStore((s) => s.clears);
   const blind = useHostStore(useShallow((s) => s.cameras.filter((c) => c.alive && c.state === 'noBoard').map((c) => c.n)));
   const ownBlind = useHostStore((s) => s.ownState === 'noBoard');
+  const linked = useHostStore(useShallow(({ ownName, ownState, cameras, displays }) => ({ ownName, ownState, cameras, displays })));
+  const unnamed = t('link.unnamed');
+  const cameras = useMemo(() => camerasOf(linked, unnamed), [linked, unnamed]);
   const watched = useHostStore((s) => s.ownState !== 'off' || s.cameras.some((c) => c.alive));
 
   useEffect(() => {
@@ -130,8 +135,9 @@ export function PlayScreen({ game }: { game: GameState }) {
       waiting,
       watched,
       blind: ownBlind ? [0, ...blind] : blind,
+      cameras,
     });
-  }, [game.config, darts, waiting, watched, blind, ownBlind]);
+  }, [game.config, darts, waiting, watched, blind, ownBlind, cameras]);
   useEffect(() => () => { showOnDisplays(null); }, []);
 
   /** This phone's own camera is scoring: its picture and the buttons share the screen, without scrolling. */
@@ -143,7 +149,12 @@ export function PlayScreen({ game }: { game: GameState }) {
       <Scoreboard game={game} />
       <TurnView game={game} darts={darts} checkout={checkout} correcting={correcting} onSelect={setCorrecting} canMiss={watched && !waiting} />
 
-      {blind.map((n) => <p key={n} className="play-alert" role="alert">{t('play.cameraBlind', { n })}</p>)}
+      <LostDevices />
+      {/* This phone's own camera has its warning in its picture. */}
+      {linked.cameras.filter((c) => c.alive && c.state === 'noBoard').map(({ id }) => (
+        <p key={id} className="play-alert" role="alert">{t('play.cameraBlind', { name: namesOf(linked, unnamed)[id] ?? '' })}</p>
+      ))}
+      {linked.cameras.length > 0 && <CameraBar cameras={cameras} />}
       <CameraPanel waiting={waiting} clears={clears} tools={more} small={showBoard} onEvent={reportOwn} onState={setOwnState} onLog={logOwn} />
       {(!watching || more) && <CameraList />}
       {(watched || more) && (!watching || more) && <ShareLog />}

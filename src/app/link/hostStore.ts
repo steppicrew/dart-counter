@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import { Fusion, type FusionEvent } from '../../fusion/fusion.ts';
 import { note } from '../../storage/diary.ts';
-import type { CameraEvent, CameraState, Command, ProtocolMessage, Role, SharedGame } from '../../protocol/messages.ts';
+import { readDeviceName, saveDeviceName, uniqueNames } from '../../storage/device.ts';
+import type { CameraEvent, CameraState, Command, ProtocolMessage, Role, SharedCamera, SharedGame } from '../../protocol/messages.ts';
 import { Peer } from '../../transport/peer.ts';
 import type { Networks, Signal } from '../../transport/signal.ts';
 
@@ -13,16 +14,21 @@ export const OWN_CAMERA = 'own';
 
 export interface LinkedCamera {
   id: string;
-  /** Number shown to the user. */
   n: number;
+  /** What it calls itself; null until it has said so. */
+  name: string | null;
+  /** The same whenever this device is paired; null until it has said so. */
+  device: string | null;
   alive: boolean;
   state: CameraState;
 }
 
 /** A tablet, say, that shows the score and takes corrections. */
-export type LinkedDisplay = Pick<LinkedCamera, 'id' | 'n' | 'alive'>;
+export type LinkedDisplay = Omit<LinkedCamera, 'state'>;
 
 interface HostStore {
+  /** What this phone is called. */
+  ownName: string;
   cameras: LinkedCamera[];
   displays: LinkedDisplay[];
   ownState: CameraState;
@@ -30,7 +36,26 @@ interface HostStore {
   clears: number;
 }
 
-export const useHostStore = create<HostStore>()(() => ({ cameras: [], displays: [], ownState: 'off', clears: 0 }));
+export const useHostStore = create<HostStore>()(() => ({ ownName: readDeviceName(), cameras: [], displays: [], ownState: 'off', clears: 0 }));
+
+/** Names to show, each different: this phone's first, then those of all linked devices. */
+export function namesOf({ ownName, cameras, displays }: Pick<HostStore, 'ownName' | 'cameras' | 'displays'>, unnamed: string): Record<string, string> {
+  const devices = [...cameras, ...displays];
+  const names = uniqueNames([ownName, ...devices.map((d) => d.name ?? unnamed)]);
+  return Object.fromEntries([OWN_CAMERA, ...devices.map((d) => d.id)].map((id, i) => [id, names[i] ?? '']));
+}
+
+/** All cameras of the game with what players need to know about them. */
+export function camerasOf(state: Pick<HostStore, 'ownName' | 'cameras' | 'displays' | 'ownState'>, unnamed: string): SharedCamera[] {
+  const names = namesOf(state, unnamed);
+  const list: SharedCamera[] = state.cameras.map((c) => ({ name: names[c.id] ?? '', state: !c.alive ? 'lost' : c.state === 'noBoard' ? 'blind' : 'ok' }));
+  if (state.ownState !== 'off') list.unshift({ name: names[OWN_CAMERA] ?? '', state: state.ownState === 'noBoard' ? 'blind' : 'ok' });
+  return list;
+}
+
+export function renameOwn(name: string): void {
+  useHostStore.setState({ ownName: saveDeviceName(name) });
+}
 
 const fusion = new Fusion();
 const peers = new Map<string, Peer>();
@@ -104,7 +129,7 @@ export function reportOwn(event: CameraEvent): void {
 /** For when the player says that the board is empty. */
 export function clearBoard(): void {
   note('host', 'board cleared by hand');
-  fusion.clear();
+  fusion.clear(performance.now());
   tellCleared();
 }
 
@@ -121,6 +146,14 @@ function update(id: string, patch: Partial<LinkedCamera>): void {
   if (camera) setState(id, camera.alive, camera.state);
 }
 
+/** A device said who it is. If it was linked before, that connection is history. */
+function introduce(id: string, device: string, name: string): void {
+  const { cameras, displays } = useHostStore.getState();
+  for (const old of [...cameras, ...displays]) if (old.device === device && old.id !== id) unlink(old.id);
+  const named = <T extends LinkedDisplay>(d: T): T => (d.id === id ? { ...d, device, name } : d);
+  useHostStore.setState((s) => ({ cameras: s.cameras.map(named), displays: s.displays.map(named) }));
+}
+
 /** Starts pairing one more device and returns the code to show it. */
 export async function invite(role: Role, onConnected: () => void): Promise<string> {
   cancelInvite();
@@ -128,6 +161,10 @@ export async function invite(role: Role, onConnected: () => void): Promise<strin
   const id = `${role}-${n}`;
   const { peer, code } = await Peer.invite({
     onMessage: (msg: ProtocolMessage) => {
+      if (msg.type === 'device') {
+        introduce(id, msg.id, msg.name);
+        return;
+      }
       if (role === 'display') {
         if (msg.type !== 'command') return;
         note(id, 'command', { n: msg.n, ...msg.command });
@@ -151,7 +188,7 @@ export async function invite(role: Role, onConnected: () => void): Promise<strin
         peers.set(id, peer);
         if (pending === peer) pending = null;
         useHostStore.setState((s) =>
-          role === 'display' ? { displays: [...s.displays, { id, n, alive }] } : { cameras: [...s.cameras, { id, n, alive, state: 'off' }] },
+          role === 'display' ? { displays: [...s.displays, { id, n, alive, name: null, device: null }] } : { cameras: [...s.cameras, { id, n, alive, name: null, device: null, state: 'off' }] },
         );
         onConnected();
       } else if (role === 'display') {

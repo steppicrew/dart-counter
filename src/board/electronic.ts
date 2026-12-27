@@ -7,6 +7,9 @@ import { RADII } from './geometry.ts';
 
 export type BoardKind = 'steel' | 'electronic';
 
+/** Where the borders between the fields lie on one board, in mm, if its double ring ends at about 170. */
+export type BoardRadii = Record<Exclude<keyof typeof RADII, 'board'>, number>;
+
 /**
  * Where the borders lie on an electronic board, measured on a photo of a G-40C and scaled
  * so that its outer double edge is at 170: the middle of the plastic between two fields.
@@ -18,31 +21,27 @@ export const ELECTRONIC_RADII = {
   trebleOuter: 108.5,
   doubleInner: 159,
   doubleOuter: 170,
-} as const;
+} as const satisfies BoardRadii;
 
-const BORDERS = [
-  [0, 0],
-  [ELECTRONIC_RADII.innerBull, RADII.innerBull],
-  [ELECTRONIC_RADII.outerBull, RADII.outerBull],
-  [ELECTRONIC_RADII.trebleInner, RADII.trebleInner],
-  [ELECTRONIC_RADII.trebleOuter, RADII.trebleOuter],
-  [ELECTRONIC_RADII.doubleInner, RADII.doubleInner],
-  [ELECTRONIC_RADII.doubleOuter, RADII.doubleOuter],
-] as const;
+const NAMES = ['innerBull', 'outerBull', 'trebleInner', 'trebleOuter', 'doubleInner', 'doubleOuter'] as const;
 
-/** Moves a point along its radius, so that `scoreAt` gives the field it is in on `kind`. */
-export function toStandard(kind: BoardKind, x: number, y: number): { x: number; y: number } {
+/**
+ * Moves a point along its radius, so that `scoreAt` gives the field it is in on this board.
+ * No two makes of steel board are alike either: `radii` are those that were measured.
+ */
+export function toStandard(kind: BoardKind, x: number, y: number, radii: BoardRadii = kind === 'steel' ? RADII : ELECTRONIC_RADII): { x: number; y: number } {
   const r = Math.hypot(x, y);
-  if (kind === 'steel' || r === 0) return { x, y };
-  const k = standardRadius(r) / r;
+  if (r === 0) return { x, y };
+  const k = standardRadius(r, radii) / r;
   return { x: x * k, y: y * k };
 }
 
-function standardRadius(r: number): number {
+function standardRadius(r: number, radii: BoardRadii): number {
   let [from, to] = [0, 0];
-  for (const [electronic, standard] of BORDERS) {
-    if (r < electronic) return to + ((r - from) / (electronic - from)) * (standard - to);
-    [from, to] = [electronic, standard];
+  for (const name of NAMES) {
+    const [own, standard] = [radii[name], RADII[name]];
+    if (r < own) return to + ((r - from) / (own - from)) * (standard - to);
+    [from, to] = [own, standard];
   }
-  return r;
+  return to + r - from;
 }

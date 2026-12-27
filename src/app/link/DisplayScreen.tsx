@@ -8,6 +8,7 @@ import type { Command, SharedGame } from '../../protocol/messages.ts';
 import { Board } from '../board/Board.tsx';
 import { derive } from '../gameStore.ts';
 import { Scoreboard, TurnView } from '../Score.tsx';
+import { CameraBar } from './CameraBar.tsx';
 import { useTurn } from '../useTurn.ts';
 import { WinOverlay } from '../WinOverlay.tsx';
 import './DisplayScreen.scss';
@@ -47,7 +48,7 @@ function DisplayGame({ shared, game, checkout, alive, error, onCommand, onRelink
   checkout: ReturnType<typeof derive>['checkout'];
 }) {
   const { t } = useTranslation();
-  const { darts, waiting, watched, blind } = shared;
+  const { darts, waiting, watched, cameras } = shared;
   const { correcting, setCorrecting, markers } = useTurn(game, darts);
   const [byHand, setByHand] = useState(false);
 
@@ -67,7 +68,10 @@ function DisplayGame({ shared, game, checkout, alive, error, onCommand, onRelink
     <main className="display">
       <div className="display-score">
         {!alive && <Lost error={error} onRelink={onRelink} />}
-        {blind.map((n) => <p key={n} className="play-alert" role="alert">{n === 0 ? t('display.hostBlind') : t('play.cameraBlind', { n })}</p>)}
+        {cameras.filter((c) => c.state !== 'ok').map(({ name, state }) => (
+          <p key={name} className="play-alert" role="alert">{t(state === 'lost' ? 'link.lostCamera' : 'play.cameraBlind', { name })}</p>
+        ))}
+        <CameraBar cameras={cameras} />
         <Scoreboard game={game} />
         <TurnView
           game={game}

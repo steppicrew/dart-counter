@@ -11,6 +11,14 @@ export type CameraEvent = DetectorEvent | { type: 'miss' };
 /** What a linked device is for. */
 export type Role = 'camera' | 'display';
 
+/** How a camera is doing, as far as the players need to know. */
+export const SEEN_STATES = ['ok', 'blind', 'lost'] as const;
+
+export interface SharedCamera {
+  name: string;
+  state: (typeof SEEN_STATES)[number];
+}
+
 /** All a display needs to show the game: it replays the darts itself. */
 export interface SharedGame {
   config: GameConfig;
@@ -20,8 +28,10 @@ export interface SharedGame {
   waiting: boolean;
   /** At least one camera is scoring. */
   watched: boolean;
-  /** Numbers of the cameras that can't see the board; 0 is the main phone's own. */
+  /** Numbers of the cameras that can't see the board; only for displays that don't know `cameras` yet. */
   blind: number[];
+  /** All that belong to the game, also those that were lost. */
+  cameras: SharedCamera[];
 }
 
 /** What somebody tapped on a display. */
@@ -39,6 +49,8 @@ export type CameraState = (typeof CAMERA_STATES)[number];
 export type ProtocolMessage =
   /** Keeps the connection's state known on both sides. */
   | { v: 1; type: 'ping' }
+  /** Camera or display → host: what it is called. The id stays the same when it is paired again. */
+  | { v: 1; type: 'device'; id: string; name: string }
   /** Camera → host. */
   | { v: 1; type: 'state'; state: CameraState }
   | { v: 1; type: 'event'; event: CameraEvent }
@@ -82,6 +94,11 @@ export function parseMessage(text: string): ProtocolMessage | null {
       return { v: 1, type: 'ping' };
     case 'cleared':
       return { v: 1, type: 'cleared' };
+    case 'device': {
+      const { id, name } = m;
+      if (typeof id !== 'string' || typeof name !== 'string' || !name || id.length > MAX_NAME) return null;
+      return { v: 1, type: 'device', id, name: name.slice(0, MAX_NAME) };
+    }
     case 'state': {
       const state = CAMERA_STATES.find((s) => s === m['state']);
       return state ? { v: 1, type: 'state', state } : null;
@@ -120,6 +137,8 @@ function parseGame(g: unknown): SharedGame | null {
   if (!Array.isArray(darts) || darts.length > MAX_DARTS) return null;
   if (typeof waiting !== 'boolean' || typeof watched !== 'boolean') return null;
   if (!Array.isArray(blind) || blind.length > 100 || !blind.every((n) => isCount(n, 1e6))) return null;
+  const cameras = parseCameras(g['cameras']);
+  if (!cameras) return null;
   const parsed = darts.map(parseDart);
   if (!parsed.every((d) => d !== null)) return null;
   const game: SharedGame = {
@@ -128,6 +147,7 @@ function parseGame(g: unknown): SharedGame | null {
     waiting,
     watched,
     blind,
+    cameras,
   };
   try {
     // Darts that don't make a game would crash the display.
@@ -150,6 +170,17 @@ function parseConfig(c: unknown): GameConfig | null {
   const inRule = IN_RULES.find((r) => r === c['inRule']);
   const outRule = OUT_RULES.find((r) => r === c['outRule']);
   return inRule && outRule && isCount(startScore, 100_000) ? { startScore, inRule, outRule, players: names } : null;
+}
+
+function parseCameras(list: unknown): SharedCamera[] | null {
+  // A host from before they had names doesn't send them.
+  if (list === undefined) return [];
+  if (!Array.isArray(list) || list.length > 100) return null;
+  const cameras = list.map((c: unknown) => {
+    const state = isObject(c) && SEEN_STATES.find((s) => s === c['state']);
+    return state && typeof c['name'] === 'string' ? { name: c['name'].slice(0, MAX_NAME), state } : null;
+  });
+  return cameras.every((c) => c !== null) ? cameras : null;
 }
 
 function parseCommand(c: unknown): Command | null {

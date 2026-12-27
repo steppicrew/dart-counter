@@ -2,12 +2,14 @@ import { clsx } from 'clsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { keepAwake } from '../../camera/camera.ts';
+import { deviceId, readDeviceName, saveDeviceName } from '../../storage/device.ts';
 import { compact, note } from '../../storage/diary.ts';
 import type { CameraState, Role, SharedGame } from '../../protocol/messages.ts';
 import { Peer } from '../../transport/peer.ts';
 import type { Signal } from '../../transport/signal.ts';
 import { CameraPanel } from '../camera/CameraPanel.tsx';
 import { DisplayScreen } from './DisplayScreen.tsx';
+import { DeviceName } from './DeviceName.tsx';
 import { QrCode } from './QrCode.tsx';
 import { QrScanner } from './QrScanner.tsx';
 import { ShareLog } from '../ShareLog.tsx';
@@ -35,6 +37,7 @@ export function JoinScreen({ offer, invitedAs, onLeave }: { offer: Signal | null
   /** The camera is running: its picture fills the screen. */
   const [live, setLive] = useState(false);
   const [more, setMore] = useState(false);
+  const [name, setName] = useState(readDeviceName);
   const peerRef = useRef<Peer | null>(null);
   const stateRef = useRef<CameraState>('off');
   const joining = useRef(false);
@@ -66,6 +69,7 @@ export function JoinScreen({ offer, invitedAs, onLeave }: { offer: Signal | null
           setAlive(now);
           note('own', now ? 'connected to host' : 'lost host');
           if (!now) return;
+          peer.send({ v: 1, type: 'device', id: deviceId(), name: readDeviceName() });
           // The host may have missed changes while the connection was down.
           if (as === 'camera') peer.send({ v: 1, type: 'state', state: stateRef.current });
           close();
@@ -102,6 +106,12 @@ export function JoinScreen({ offer, invitedAs, onLeave }: { offer: Signal | null
     peerRef.current?.send({ v: 1, type: 'state', state });
   }, []);
 
+  const rename = (text: string) => {
+    const now = saveDeviceName(text);
+    setName(now);
+    peerRef.current?.send({ v: 1, type: 'device', id: deviceId(), name: now });
+  };
+
   const display = role === 'display';
   if (display && step === 'linked') {
     return (
@@ -122,6 +132,7 @@ export function JoinScreen({ offer, invitedAs, onLeave }: { offer: Signal | null
       {step === 'start' && (
         <>
           <p>{t(display ? 'join.displayIntro' : 'join.intro')}</p>
+          <DeviceName name={name} onRename={rename} />
           <button type="button" className="primary" onClick={() => void start(offer)}>
             {t(offer ? 'join.allow' : 'join.scan')}
           </button>
@@ -156,6 +167,7 @@ export function JoinScreen({ offer, invitedAs, onLeave }: { offer: Signal | null
               peerRef.current?.send({ v: 1, type: 'event', event });
             }}
           />
+          {(more || !live) && <DeviceName name={name} onRename={rename} />}
           {(more || !live) && <ShareLog />}
         </>
       )}

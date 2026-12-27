@@ -73,17 +73,28 @@ describe('messages', () => {
     waiting: true,
     watched: true,
     blind: [2],
+    cameras: [{ name: 'iPhone', state: 'ok' }, { name: 'Android', state: 'lost' }],
   };
   const through = (msg: object) => parseMessage(JSON.stringify({ v: 1, ...msg }));
 
   it('brings a game to a display unchanged', () => {
     for (const g of [game, null]) expect(through({ type: 'game', game: g })).toEqual({ v: 1, type: 'game', game: g });
   });
+  it('accepts a game from a host that knows no names yet', () => {
+    expect(through({ type: 'game', game: { ...game, cameras: undefined } })).toEqual({ v: 1, type: 'game', game: { ...game, cameras: [] } });
+  });
+  it('accepts the name of a device', () => {
+    const device = { type: 'device', id: 'a-b', name: 'Küche' };
+    expect(through(device)).toEqual({ v: 1, ...device });
+    expect(through({ ...device, name: 'x'.repeat(200) })).toMatchObject({ name: 'x'.repeat(60) });
+    for (const bad of [{ ...device, name: '' }, { ...device, name: 5 }, { ...device, id: null }]) expect(through(bad)).toBeNull();
+  });
   it('rejects a game that a display could not show', () => {
     const bad = [
       { ...game, darts: [{ segment: 21, multiplier: 1 }] },
       { ...game, darts: [{ segment: 25, multiplier: 3 }] },
       { ...game, darts: 'none' },
+      { ...game, cameras: [{ name: 'iPhone', state: 'x' }] },
       { ...game, config: { ...game.config, players: [] } },
       { ...game, config: { ...game.config, players: [{}] } },
       { ...game, config: { ...game.config, outRule: 'x' } },

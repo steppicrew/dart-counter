@@ -73,3 +73,63 @@
     }
   }
 }
+
+.device-name {
+  display: flex;
+  gap: vars.$space;
+  align-items: center;
+
+  input {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.camera-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: vars.$space * 0.5 vars.$space * 2;
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.camera-bar-item {
+  display: flex;
+  gap: vars.$space * 0.5;
+  align-items: center;
+
+  &::before {
+    width: 0.6em;
+    height: 0.6em;
+    border-radius: 50%;
+    background: vars.$color-accent;
+    content: '';
+  }
+
+  &.is-blind,
+  &.is-lost {
+    color: vars.$color-danger;
+
+    &::before {
+      background: vars.$color-danger;
+    }
+  }
+}
+
+.lost-device {
+  display: flex;
+  flex-wrap: wrap;
+  gap: vars.$space;
+
+  span {
+    flex: 1 0 100%;
+  }
+
+  button {
+    flex: 1;
+    color: vars.$color-text;
+  }
+}
