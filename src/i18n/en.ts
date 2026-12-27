@@ -14,21 +14,23 @@ export const en = {
   settings: {
     language: 'Language',
   },
+  home: {
+    menu: 'Main menu',
+    tabs: { play: 'Play', modes: 'Other games', history: 'Recent games', players: 'Players', settings: 'Settings' },
+  },
   setup: {
-    title: 'New game',
     players: 'Players',
+    nextGame: 'Next game',
+    change: 'Change',
     playerN: 'Player {{n}}',
     addPlayer: 'Add player',
     removePlayer: 'Remove {{name}}',
-    game: 'Game',
     rules: {
-      x01: 'Count down from the start score to exactly 0.',
       clock: 'Hit 1 to 20 in turn, then the bull. Any part of the number counts, and whoever is done first wins.',
       cricket: 'Close 15 to 20 and the bull with three hits each; a double counts as two, a treble as three. Further hits score points until everybody has closed the number. Whoever has closed everything and isn’t behind on points wins.',
       shanghai: 'Seven rounds: only the 1 counts in the first, only the 2 in the second, and so on. The most points win, or at once a Shanghai: single, double and treble in one turn.',
       highscore: 'Eight rounds, every point counts. The highest total wins.',
     },
-    startScore: 'Start score',
     inRule: 'Start',
     outRule: 'Finish',
     in: { straight: 'Straight in', double: 'Double in' },
@@ -192,7 +194,6 @@ export const en = {
   },
   history: {
     title: 'Recent games',
-    back: 'Back',
     empty: 'No games yet. They appear here once one is over, or ended early.',
     unfinished: 'Ended early',
     won: 'Won',

@@ -143,7 +143,16 @@ scripts/        brand.ts: icons and store graphics
 
 - `game/minigames.ts`: Around the Clock, Cricket, Shanghai (7 rounds) and High Score (8 rounds), for one or more players. Every turn is three darts unless the game is won (`checkout`), so takeouts and misses work as in X01.
 - If several lead after the last round, only they play on, round by round, until one is ahead.
-- To add a game: its name in `MINI_GAMES`, its rules in `replayMini`, the texts under `games` and `setup.rules`, and how the list of past games shows it (`standings`, `HistoryScreen`). The protocol checks names against `MINI_GAMES`; an older display ignores a game it doesn't know, so it keeps showing what it showed before.
+- To add a game: its name in `MINI_GAMES`, its rules in `replayMini`, the texts under `games` and `setup.rules` (`ModesScreen` lists it by itself), and how the list of past games shows it (`standings`, `HistoryScreen`). The protocol checks names against `MINI_GAMES`; an older display ignores a game it doesn't know, so it keeps showing what it showed before.
+
+### Start screen
+
+`app/HomeScreen.tsx` shows everything outside a game: one screen per tile of the bar at the bottom (`HOME_TABS` in `homeStore.ts`).
+
+- **Play** (`SetupScreen`) is only X01, ready to start, with the rules folded away. The other games are in **Other games** (`ModesScreen`), each with its own start button. Keep the first screen this short: new options belong in a tile.
+- **Players** sets who plays the next game, whichever it is; the other screens only show the names (`NextPlayers`).
+- "Join as a camera or scoreboard" stays on the first screen, because it is the first thing a second device needs.
+- The bar is not there during a game. `--bottom-bar` is its height, for whatever is fixed to the bottom.
 
 ### Misses, bounce-outs and busts
 
@@ -161,7 +170,7 @@ Handled in `game/autoScore.ts` and `PlayScreen`:
 - `game/history.ts` (pure), `storage/history.ts`, `app/historyStore.ts`. Only on the host; displays and cameras keep nothing.
 - A past game is `{ startedAt, endedAt, config, darts }`, and the list replays it, so no result is stored. A game that can't be replayed is left out of the list, not deleted. The last 200 are kept.
 - `gameStore` saves a game the moment it is won (many close the app then) and takes it back if the last dart is undone or corrected. A game ended early is saved too, from three darts on.
-- Names typed in on the setup screen are saved when the game starts. "Player n" is not a name.
+- Names typed in under Players are saved when the game starts. "Player n" is not a name.
 - Every change starts from what is stored (`update`), so lists that couldn't be read are never overwritten.
 
 ### Fusion on the host
@@ -256,7 +265,7 @@ adb -s $P reverse --remove tcp:5173; adb -s $P forward --remove tcp:9333
 
 - On this phone the generic `chrome_devtools_remote` socket accepts the forward, but HTTP requests to it hang. Use the PID-specific socket shown above, and forward it again after Chrome restarts. Chrome has the owner's own tabs open, so attach only to the tab whose URL is `http://localhost:5173/`.
 - Drive and inspect the page over **CDP** from a small Node 22 script (global `WebSocket`): `Runtime.evaluate` with `returnByValue: true` for state and console checks, `Page.captureScreenshot` for the page only, and `Input.dispatchTouchEvent` for taps inside the page. CDP input goes through Chrome, not Android's input system, so the injection block doesn't apply.
-- To open a screen directly, use the **dev-only URL parameter** `?screen=setup|play|win|clock|cricket|shanghai|highscore|history` (`src/app/devNav.ts`; all but `setup` and `history` start a demo game). It only works with `pnpm dev`: production builds drop it because `import.meta.env.DEV` is a compile-time `false` there. Check with `grep -l URLSearchParams dist/assets/*.js` (no match = gone). Navigate with `Page.navigate` or `am start`, and add a case to `devNav.ts` for every new screen.
+- To open a screen directly, use the **dev-only URL parameter** `?screen=setup|play|win|clock|cricket|shanghai|highscore|history|modes|players|settings` (`src/app/devNav.ts`; `play`, `win` and the names of games start a demo game). It only works with `pnpm dev`: production builds drop it because `import.meta.env.DEV` is a compile-time `false` there. Check with `grep -l URLSearchParams dist/assets/*.js` (no match = gone). Navigate with `Page.navigate` or `am start`, and add a case to `devNav.ts` for every new screen.
 - Anything outside the page needs the owner, and you must tell them exactly what to tap: "Add to Home screen", the camera permission prompt, Chrome menus, Back, turning the phone.
 - To seed state, write `localStorage` or IndexedDB with `Runtime.evaluate`, then `location.reload()`.
 - **A service worker from a `pnpm preview` run keeps controlling `localhost:5173`** and serves the old build even after you switch to `pnpm dev` on the same port. It shows up as "my change isn't there". Clear it over CDP: `navigator.serviceWorker.getRegistrations()` → `unregister()` on each, `caches.keys()` → `caches.delete()` on each, then reload.

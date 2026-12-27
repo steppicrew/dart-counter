@@ -8,22 +8,14 @@
   margin: 0 auto;
   padding: vars.$space * 2;
 
+  h1 {
+    margin: 0;
+  }
+
   ol {
     margin: 0;
     padding: 0;
     list-style: none;
-  }
-}
-
-.history-header {
-  display: flex;
-  gap: vars.$space;
-  align-items: center;
-  justify-content: space-between;
-
-  h1 {
-    margin: 0;
-    font-size: 1.5rem;
   }
 }
 
