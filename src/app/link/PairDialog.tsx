@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { joinUrl, type Signal } from '../../transport/signal.ts';
-import { acceptAnswer, cancelInvite, invite } from './hostStore.ts';
+import { joinUrl, type Networks, type Signal } from '../../transport/signal.ts';
+import { acceptAnswer, cancelInvite, invite, pendingNetworks } from './hostStore.ts';
 import { QrCode } from './QrCode.tsx';
 import { QrScanner } from './QrScanner.tsx';
 import { useCameraStream } from './useCameraStream.ts';
@@ -10,14 +10,15 @@ import './link.scss';
 type Step = 'intro' | 'show' | 'scan' | 'connecting' | 'failed';
 
 /** After the answer was scanned, a connection on the same network takes a second or two. */
-const CONNECT_MS = 15_000;
+const CONNECT_MS = 20_000;
 
 /** Host side: show the invitation, then scan the camera phone's answer. */
 export function PairDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
-  const { stream, error, open, close } = useCameraStream();
+  const { stream, error, open } = useCameraStream();
   const [step, setStep] = useState<Step>('intro');
   const [code, setCode] = useState('');
+  const [networks, setNetworks] = useState<Networks | 'none'>('unknown');
   const busy = useRef(false);
 
   useEffect(() => cancelInvite, []);
@@ -35,10 +36,12 @@ export function PairDialog({ onClose }: { onClose: () => void }) {
   const start = async () => {
     // Before the invitation: see Peer for why the camera must be on.
     if (!stream && !(await open())) return;
+    setNetworks('unknown');
     try {
       setCode(await invite(onClose));
       setStep('show');
     } catch {
+      setNetworks('none');
       setStep('failed');
     }
   };
@@ -48,8 +51,10 @@ export function PairDialog({ onClose }: { onClose: () => void }) {
     busy.current = true;
     try {
       if (await acceptAnswer(signal)) {
+        // The camera stays on until the phones are connected: Safari may hide the phone's
+        // addresses again without it.
+        setNetworks(pendingNetworks());
         setStep('connecting');
-        close();
       }
     } catch {
       setStep('failed');
@@ -85,7 +90,8 @@ export function PairDialog({ onClose }: { onClose: () => void }) {
       {step === 'connecting' && <p role="status">{t('link.connecting')}</p>}
       {step === 'failed' && (
         <>
-          <p className="camera-error" role="alert">{t('link.failed')}</p>
+          <p className="camera-error" role="alert">{t(networks === 'none' ? 'link.noNetwork' : networks === 'different' ? 'link.differentNetworks' : 'link.failed')}</p>
+          <p>{t('link.tryHotspot')}</p>
           <button type="button" className="primary" onClick={() => void start()}>{t('link.retry')}</button>
         </>
       )}

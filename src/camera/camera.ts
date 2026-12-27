@@ -4,6 +4,24 @@ export type CameraError = 'unsupported' | 'denied' | 'notFound' | 'failed';
 
 /** Opens the given camera, or the rear one, at up to 1080p. Rejects with a CameraFailure. */
 export async function openCamera(deviceId?: string): Promise<MediaStream> {
+  const stream = await requestCamera(deviceId);
+  running.push(...stream.getVideoTracks());
+  return stream;
+}
+
+let running: MediaStreamTrack[] = [];
+
+/**
+ * For looking at something else for a moment, such as a QR code. If the app has a camera
+ * open already, this shares it: on an iPhone, opening a second one would end the first.
+ */
+export async function borrowCamera(): Promise<MediaStream> {
+  running = running.filter((track) => track.readyState === 'live');
+  const track = running.at(-1);
+  return track ? new MediaStream([track.clone()]) : openCamera();
+}
+
+async function requestCamera(deviceId?: string): Promise<MediaStream> {
   // Missing on insecure origins (plain http) and in some in-app browsers.
   if (!('mediaDevices' in navigator)) throw new CameraFailure('unsupported');
   const size = { width: { ideal: 1920 }, height: { ideal: 1080 } };
@@ -17,7 +35,7 @@ export async function openCamera(deviceId?: string): Promise<MediaStream> {
     // OverconstrainedError is not a DOMException in every browser.
     const name = e instanceof Error || e instanceof DOMException ? e.name : '';
     // A remembered camera can be gone: browsers change the ids from time to time.
-    if (deviceId && name !== 'NotAllowedError') return openCamera();
+    if (deviceId && name !== 'NotAllowedError') return requestCamera();
     throw new CameraFailure(name === 'NotAllowedError' ? 'denied' : name === 'NotFoundError' ? 'notFound' : 'failed');
   }
 }

@@ -21,6 +21,8 @@ const LOUPE_SOURCE = 90;
 /** A finger this close to a handle takes it, in screen pixels. */
 const GRAB_PX = 36;
 const MAX_SCALE = 8;
+/** Pause before looking again whether the board is still where it was found. */
+const FOLLOW_MS = 1000;
 /** Below this, tests on synthetic frames lose darts. */
 const MIN_VIEW_ANGLE_DEG = 30;
 
@@ -56,6 +58,7 @@ export function AlignOverlay({ stream, videoRef, bar, view, style, onView, onCam
   const [picture, setPicture] = useState<{ width: number; height: number } | null>(null);
   const [handles, setHandles] = useState<Point[]>([]);
   const [kind, setKind] = useState<BoardKind>('steel');
+  const [chosenKind, setChosenKind] = useState<BoardKind | null>(null);
   const [active, setActive] = useState<number | null>(null);
   /** Whose points these are. Nobody placed the default ones, so they can't be trusted. */
   const [placed, setPlaced] = useState<'default' | 'saved' | 'found' | 'user'>('default');
@@ -106,11 +109,12 @@ export function AlignOverlay({ stream, videoRef, bar, view, style, onView, onCam
     };
   }, [videoRef, stream, camera]);
 
-  // Look for the board until it is found or the user takes over.
   const searching = picture !== null && (placed === 'default' || placed === 'saved');
+  // Look for the board until the user takes over: the phone may still be moved after it was found.
+  const following = picture !== null && placed !== 'user';
   useEffect(() => {
     const video = videoRef.current;
-    if (!searching || !video) return;
+    if (!following || !video) return;
     const worker = new Worker(new URL('../../vision/findWorker.ts', import.meta.url), { type: 'module' });
     const grabber = new FrameGrabber();
     let timer = 0;
@@ -121,7 +125,7 @@ export function AlignOverlay({ stream, videoRef, bar, view, style, onView, onCam
         return;
       }
       const data = image.data.buffer;
-      worker.postMessage({ data, width: image.width, height: image.height } satisfies FindRequest, [data]);
+      worker.postMessage({ data, width: image.width, height: image.height, ...(chosenKind && { kind: chosenKind }) } satisfies FindRequest, [data]);
     };
     worker.onmessage = ({ data: found }: MessageEvent<Found | null>) => {
       if (found) {
@@ -129,14 +133,15 @@ export function AlignOverlay({ stream, videoRef, bar, view, style, onView, onCam
         setKind(found.kind);
         setPlaced('found');
         setFailed(false);
-      } else timer = window.setTimeout(look, 500);
+      } else setPlaced((before) => (before === 'found' ? 'saved' : before));
+      timer = window.setTimeout(look, found ? FOLLOW_MS : 500);
     };
     look();
     return () => {
       window.clearTimeout(timer);
       worker.terminate();
     };
-  }, [searching, videoRef]);
+  }, [following, videoRef, chosenKind]);
 
   const activePoint = active === null ? undefined : handles[active];
   useEffect(() => {
@@ -320,7 +325,7 @@ export function AlignOverlay({ stream, videoRef, bar, view, style, onView, onCam
           <>
             <div className="align-row">
               {KINDS.map((k) => (
-                <button key={k} type="button" aria-pressed={k === kind} onClick={() => { setKind(k); setFailed(false); }}>
+                <button key={k} type="button" aria-pressed={k === kind} onClick={() => { setKind(k); setChosenKind(k); setFailed(false); }}>
                   {t(`camera.align.kind.${k}`)}
                 </button>
               ))}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CameraFailure, openCamera, type CameraError } from '../../camera/camera.ts';
+import { CameraFailure, borrowCamera, type CameraError } from '../../camera/camera.ts';
 
 /** A camera stream that ends with the component. */
 export function useCameraStream() {
@@ -25,7 +25,7 @@ export function useCameraStream() {
   const open = useCallback(async (): Promise<boolean> => {
     setError(null);
     try {
-      const opened = await openCamera();
+      const opened = await borrowCamera();
       // Left while the permission prompt was open.
       if (!mounted.current) {
         for (const track of opened.getTracks()) track.stop();

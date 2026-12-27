@@ -17,6 +17,8 @@ export interface CameraSetup {
   position: Vec;
   /** An electronic board in greys instead of a bristle board. */
   grey?: boolean;
+  /** Like a Winmau Masters Pro: thick bright wires, and rings painted wider than they count. */
+  bold?: boolean;
 }
 
 export interface DartPose {
@@ -116,7 +118,7 @@ export class Scene {
         for (const dy of sub) {
           for (const dx of sub) {
             const p = project(inv, x + dx - 0.5, y + dy - 0.5);
-            const c = (this.cam.grey ? greyColour : boardColour)(p.x, p.y);
+            const c = (this.cam.grey ? greyColour : this.cam.bold ? boldColour : boardColour)(p.x, p.y);
             for (let k = 0; k < 3; k++) sum[k] = (sum[k] ?? 0) + (c[k] ?? 0) / 4;
           }
         }
@@ -233,6 +235,21 @@ function boardColour(x: number, y: number): Vec {
   const even = SEGMENTS.indexOf(hit.segment as (typeof SEGMENTS)[number]) % 2 === 0;
   if (hit.multiplier === 1) return even ? [38, 36, 35] : [205, 185, 145];
   return even ? [170, 35, 45] : [30, 105, 65];
+}
+
+/** Measured on a video of a Masters Pro: a ring with its wires begins about 2.5 mm early and ends 1.5 mm late. */
+function boldColour(x: number, y: number): Vec {
+  const r = Math.hypot(x, y);
+  const deg = ((Math.atan2(x, y) * 180) / Math.PI + 369) % 18;
+  const wireMm = Math.min(deg, 18 - deg) * (Math.PI / 180) * r;
+  if (r > RADII.outerBull && r < RADII.doubleOuter && wireMm < 1) return [205, 205, 210];
+  for (const [inner, outer] of [[RADII.trebleInner, RADII.trebleOuter], [RADII.doubleInner, RADII.doubleOuter]] as const) {
+    if (r < inner - 2.5 || r > outer + 1.5) continue;
+    if (r < inner - 1.5 || r > outer + 0.5) return [205, 205, 210];
+    const middle = (inner + outer) / 2 / r;
+    return boardColour(x * middle, y * middle);
+  }
+  return boardColour(x, y);
 }
 
 /** Like a G-40C: light fields, dark ones in two shades, dark rings, thick black plastic. */

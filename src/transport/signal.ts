@@ -84,6 +84,33 @@ export function decodeSignal(text: string): Signal | null {
   return { kind: kind === 'o' ? 'offer' : 'answer', id, ufrag, pwd, fingerprint, hosts };
 }
 
+/** What the addresses of two phones say about whether they can reach each other. */
+export type Networks = 'same' | 'different' | 'unknown';
+
+/** The network an address belongs to, or null if that can't be told from the address. */
+export function networkOf(address: string): string | null {
+  const v4 = /^(10|172|192)\.(\d+)\.(\d+)\.\d+$/.exec(address);
+  if (v4) {
+    const [, a, b, c] = v4;
+    // Only private ranges: a mobile network's address says nothing about the Wi-Fi.
+    const second = Number(b);
+    if (a === '10' || (a === '172' && second >= 16 && second < 32) || (a === '192' && second === 168)) return `${a}.${b}.${c}.x`;
+    return null;
+  }
+  // Global IPv6: the first four groups are the network, unless they are shortened.
+  const groups = address.toLowerCase().split('::')[0]?.split(':') ?? [];
+  return /^[23][\da-f]{3}$/.test(groups[0] ?? '') && groups.length >= 4 ? `${groups.slice(0, 4).join(':')}:x` : null;
+}
+
+/** Without a server, only phones on the same network find each other. */
+export function compareNetworks(a: Signal, b: Signal): Networks {
+  const nets = (s: Signal) => s.hosts.map((h) => networkOf(h.address)).filter((n) => n !== null);
+  const [ours, theirs] = [nets(a), nets(b)];
+  if (ours.some((n) => theirs.includes(n))) return 'same';
+  const v4 = (list: string[]) => list.some((n) => n.includes('.'));
+  return v4(ours) && v4(theirs) ? 'different' : 'unknown';
+}
+
 const JOIN = '#join=';
 
 /** Link for the camera phone: its own camera app opens it, no scanner needed. */
