@@ -32,16 +32,6 @@
   color: vars.$color-text-muted;
 }
 
-.setup-player {
-  display: flex;
-  gap: vars.$space;
-
-  input {
-    flex: 1;
-    min-width: 0;
-  }
-}
-
 .choice-row {
   display: flex;
   flex-wrap: wrap;
@@ -79,30 +69,6 @@
   font-size: 0.875rem;
 }
 
-.setup-saved {
-  display: flex;
-  flex-direction: column;
-  gap: vars.$space;
-}
-
-.setup-saved-header {
-  display: flex;
-  gap: vars.$space;
-  align-items: center;
-  justify-content: space-between;
-  color: vars.$color-text-muted;
-}
-
-.player-chip {
-  max-width: 100%;
-  overflow-wrap: anywhere;
-
-  &[aria-pressed='true'] {
-    border-color: vars.$color-accent;
-    background: vars.$color-accent-bg;
-  }
-}
-
 // The three start scores, big enough to hit from the oche.
 .setup-scores {
   &#{&} {
@@ -120,7 +86,6 @@
 }
 
 .setup-details,
-.next-players,
 .mode {
   border: 1px solid vars.$color-border;
   border-radius: vars.$space;
@@ -160,32 +125,106 @@
   }
 }
 
-.setup-details-change,
-.next-players-change {
+.setup-details-change {
   color: vars.$color-accent;
 }
 
 .next-players {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 2px vars.$space;
-  align-items: center;
-  text-align: left;
+  .picker {
+    padding: 0 vars.$space * 2 vars.$space * 2;
+  }
+
+  .picker-add input,
+  .picker-add button {
+    background: vars.$color-bg;
+  }
 }
 
 .next-players-label {
+  display: block;
   color: vars.$color-text-muted;
   font-size: 0.875rem;
 }
 
 .next-players-names {
-  grid-row: 2;
   overflow-wrap: anywhere;
 }
 
-.next-players-change {
-  grid-row: 1 / 3;
-  grid-column: 2;
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: vars.$space * 1.5;
+}
+
+.picker-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li + li {
+    border-top: 1px solid vars.$color-border;
+  }
+}
+
+.picker-row {
+  display: flex;
+  gap: vars.$space * 1.5;
+  align-items: center;
+  min-height: 48px;
+
+  input {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    margin: 0;
+    accent-color: vars.$color-accent;
+  }
+}
+
+label.picker-row {
+  cursor: pointer;
+
+  &:has(:disabled) {
+    cursor: default;
+  }
+
+  &:has(:disabled:not(:checked)) {
+    opacity: 0.5;
+  }
+}
+
+.picker-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+// The order in which they throw.
+.picker-place {
+  color: vars.$color-text-muted;
+  font-variant-numeric: tabular-nums;
+}
+
+.picker-add {
+  display: flex;
+  gap: vars.$space;
+
+  input {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.picker-minor {
+  padding-inline: 0;
+  border-color: transparent;
+  background: none;
+  color: vars.$color-text-muted;
+  text-decoration: underline;
+
+  & + & {
+    margin-left: vars.$space * 2;
+  }
 }
 
 .setup-start {
