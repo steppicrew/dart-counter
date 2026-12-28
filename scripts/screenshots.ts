@@ -184,13 +184,14 @@ const setupPage = (l: Language) => `<!doctype html><meta charset="utf-8"><style>
   p { margin: 0 0 32px; font-size: 42px; color: #b5bdc6; }
   ${ART_STYLE}</style><h1>${l.headline}</h1><p>${l.sub}</p>${setupArt(true)}`;
 
+/** Play often shows only the middle 889 px (16:9), so nothing important lies in the outer 90 px. */
 const featurePage = (l: Language) => `<!doctype html><meta charset="utf-8"><style>
   body { margin: 0; width: 1024px; height: 500px; overflow: hidden; position: relative; background: radial-gradient(circle at 76% 40%, #3d444d 0%, #1b2026 48%, #111418 80%); font-family: "Fira Sans", sans-serif; color: #f5f5f5; }
-  .text { position: absolute; left: 56px; top: 62px; width: 540px; }
+  .text { position: absolute; left: 100px; top: 72px; width: 480px; }
   .text svg { width: 132px; height: 132px; }
-  h1 { margin: 16px 0 10px; font-size: 84px; line-height: 1; font-weight: 800; letter-spacing: -1px; }
-  p { margin: 0; font-size: 34px; line-height: 1.35; color: #b5bdc6; }
-  .fit { position: absolute; right: 14px; top: 10px; transform: scale(.385); transform-origin: 100% 0; }
+  h1 { margin: 16px 0 10px; font-size: 74px; line-height: 1; font-weight: 800; letter-spacing: -1px; }
+  p { margin: 0; font-size: 31px; line-height: 1.35; color: #b5bdc6; }
+  .fit { position: absolute; right: 70px; top: 10px; transform: scale(.385); transform-origin: 100% 0; }
   ${ART_STYLE}</style>
   <div class="text">${readFileSync(join(root, 'assets/brand/icon-rounded.svg'), 'utf8')}<h1>Doublecheck</h1><p>${l.tagline.join('<br>')}</p></div>
   <div class="fit">${setupArt(false)}</div>`;
