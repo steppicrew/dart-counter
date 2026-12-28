@@ -45,8 +45,8 @@ async function showStatus(): Promise<void> {
   }
   const listings = await play.edits.listings.list(at);
   for (const l of listings.data.listings ?? []) {
-    const shots = await play.edits.images.list({ ...at, language: l.language ?? '', imageType: 'phoneScreenshots' });
-    console.log(`${l.language ?? '?'}: "${l.title ?? ''}", ${l.fullDescription?.length ?? 0} characters, ${shots.data.images?.length ?? 0} screenshots`);
+    const count = async (imageType: string) => (await play.edits.images.list({ ...at, language: l.language ?? '', imageType })).data.images?.length ?? 0;
+    console.log(`${l.language ?? '?'}: "${l.title ?? ''}", ${l.fullDescription?.length ?? 0} characters, ${await count('phoneScreenshots')} screenshots, ${await count('tenInchScreenshots')} for tablets`);
   }
 }
 
@@ -57,17 +57,21 @@ async function sendListing(): Promise<void> {
     const requestBody = { language, title: text(language, 'title'), shortDescription: text(language, 'short-description'), fullDescription: text(language, 'full-description') };
     await play.edits.listings.update({ ...at, language, requestBody });
     const shots = join(root, 'store-listing/screenshots', language);
+    const pngs = (dir: string) => readdirSync(dir).filter((name) => name.endsWith('.png')).sort().map((name) => join(dir, name));
+    const tablet = pngs(join(shots, 'tablet'));
     const images = {
       icon: [join(root, 'store-listing/graphics/icon-512.png')],
       featureGraphic: [join(root, `store-listing/graphics/feature-graphic-${language}.png`)],
-      phoneScreenshots: readdirSync(shots).sort().map((name) => join(shots, name)),
+      phoneScreenshots: pngs(shots),
+      sevenInchScreenshots: tablet,
+      tenInchScreenshots: tablet,
     };
     for (const [imageType, files] of Object.entries(images)) {
       await play.edits.images.deleteall({ ...at, language, imageType });
       // One after the other: Play shows them in the order they arrive.
       for (const file of files) await play.edits.images.upload({ ...at, language, imageType, media: { mimeType: 'image/png', body: createReadStream(file) } });
     }
-    console.log(`${language}: texts and ${images.phoneScreenshots.length} screenshots`);
+    console.log(`${language}: texts and ${images.phoneScreenshots.length} screenshots, ${tablet.length} for tablets`);
   }
 }
 
