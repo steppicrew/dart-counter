@@ -5,8 +5,20 @@
       <stop offset="1" stop-color="#111418"/>
     </radialGradient>
   </defs>
-  <g fill="none" stroke="#000">
-    <circle cx="216" cy="216" r="117.64" stroke-width="31.28"/>
-    <path d="M158.88 220.08 L198.32 259.52 L277.2 173.84" stroke-width="29.92" stroke-linecap="round" stroke-linejoin="round"/>
+  <mask id="behind" maskUnits="userSpaceOnUse" x="-256" y="-256" width="512" height="512">
+    <rect x="-256" y="-256" width="512" height="512" fill="#fff"/><rect x="-120" y="-210" width="240" height="420" rx="50" fill="#000"/>
+    <path transform="rotate(42) scale(.86)" d="M0 0L7 -44H15Q18 -44 18 -50V-112Q18 -122 8 -122V-160L50 -200V-268L0 -238L-50 -268V-200L-8 -160V-122Q-18 -122 -18 -112V-50Q-18 -44 -15 -44H-7Z" stroke="#000" stroke-width="30" stroke-linejoin="round"/>
+  </mask>
+  <mask id="dart" maskUnits="userSpaceOnUse" x="-256" y="-256" width="512" height="512">
+    <rect x="-256" y="-256" width="512" height="512" fill="#fff"/>
+    <path transform="rotate(42) scale(.86)" d="M0 0L7 -44H15Q18 -44 18 -50V-112Q18 -122 8 -122V-160L50 -200V-268L0 -238L-50 -268V-200L-8 -160V-122Q-18 -122 -18 -112V-50Q-18 -44 -15 -44H-7Z" stroke="#000" stroke-width="30" stroke-linejoin="round"/>
+  </mask>
+  <g transform="translate(216 216) scale(0.57)">
+    <g mask="url(#behind)"><circle r="218" opacity=".4"/></g>
+    <g mask="url(#dart)" fill="none" stroke="#000">
+      <rect x="-101" y="-191" width="202" height="382" rx="35" stroke-width="20"/>
+      <circle r="62" stroke-width="22"/><circle r="18" stroke-width="22"/>
+    </g>
+    <path transform="rotate(42) scale(.86)" d="M0 0L7 -44H15Q18 -44 18 -50V-112Q18 -122 8 -122V-160L50 -200V-268L0 -238L-50 -268V-200L-8 -160V-122Q-18 -122 -18 -112V-50Q-18 -44 -15 -44H-7Z"/>
   </g>
 </svg>
