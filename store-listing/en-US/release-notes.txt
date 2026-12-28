@@ -1,6 +1,4 @@
-New: a wizard sets up your devices, step by step.
-The camera picture fills the screen, with the score on top.
-A controller or second screen looks after all cameras, so nobody touches the phones at the board.
-Add or remove cameras during a game.
-New games: Cricket, Around the Clock, Shanghai and High Score. Past games and saved players.
-One device with a subscription is enough for the whole group.
+The wizard asks simpler questions: choose “Camera” and say whether another device already keeps score.
+Choosing players: tick everyone who plays. The others stay in the list.
+
+New since 0.2: a controller looks after all cameras. Cricket, Around the Clock, Shanghai and High Score. One device with a subscription is enough for the whole group.

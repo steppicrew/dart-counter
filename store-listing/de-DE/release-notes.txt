@@ -1,6 +1,4 @@
-Neu: Ein Assistent richtet deine Geräte Schritt für Schritt ein.
-Das Kamerabild füllt den Bildschirm, der Spielstand liegt darüber.
-Ein Controller oder zweiter Bildschirm steuert alle Kameras, niemand muss die Handys an der Scheibe anfassen.
-Kameras auch während des Spiels hinzufügen oder entfernen.
-Neue Spiele: Cricket, Rund um die Uhr, Shanghai und High Score. Dazu letzte Spiele und gespeicherte Spieler.
-Ein Gerät mit Abo reicht für die ganze Gruppe.
+Der Assistent fragt jetzt einfacher: Wähle „Kamera“ und sag, ob schon ein anderes Gerät zählt.
+Spieler auswählen: Setz einen Haken bei allen, die mitspielen. Die anderen bleiben in der Liste.
+
+Neu seit 0.2: Ein Controller steuert alle Kameras. Cricket, Rund um die Uhr, Shanghai und High Score. Ein Gerät mit Abo reicht für die ganze Gruppe.
