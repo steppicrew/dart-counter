@@ -1,4 +1,3 @@
-Der Assistent fragt jetzt einfacher: Wähle „Kamera“ und sag, ob schon ein anderes Gerät zählt.
-Spieler auswählen: Setz einen Haken bei allen, die mitspielen. Die anderen bleiben in der Liste.
-
-Neu seit 0.2: Ein Controller steuert alle Kameras. Cricket, Rund um die Uhr, Shanghai und High Score. Ein Gerät mit Abo reicht für die ganze Gruppe.
+Auf Tablets siehst du jetzt alles auf einmal: großen Punktestand, die Scheibe und die Bilder aller Kameras. Tippe eine Kamera an, um sie groß zu sehen.
+Neue Einstellungen hinter dem Zahnrad auf der ersten Seite: hell oder dunkel, Sprache und ein Name für dein Gerät.
+Neues App-Symbol.

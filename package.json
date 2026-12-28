@@ -2,8 +2,8 @@
   "name": "doublecheck",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
-  "version": "0.3.0",
-  "androidVersionCode": 3,
+  "version": "0.3.1",
+  "androidVersionCode": 4,
   "type": "module",
   "packageManager": "pnpm@12.30.1",
   "engines": {

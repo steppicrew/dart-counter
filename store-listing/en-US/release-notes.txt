@@ -1,4 +1,3 @@
-The wizard asks simpler questions: choose “Camera” and say whether another device already keeps score.
-Choosing players: tick everyone who plays. The others stay in the list.
-
-New since 0.2: a controller looks after all cameras. Cricket, Around the Clock, Shanghai and High Score. One device with a subscription is enough for the whole group.
+Tablets show everything at once: big scores, the board and the pictures of all cameras. Tap a camera to see it large.
+New settings behind the cogwheel on the first screen: light or dark, language, and a name for your device.
+New app icon.
