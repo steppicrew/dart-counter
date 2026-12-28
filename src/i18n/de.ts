@@ -13,6 +13,9 @@ export const de: Messages = {
   },
   settings: {
     language: 'Sprache',
+    languageAuto: 'Wie das Gerät ({{language}})',
+    theme: 'Aussehen',
+    themes: { dark: 'Dunkel', light: 'Hell', auto: 'Wie das Gerät' },
   },
   home: {
     menu: 'Hauptmenü',
@@ -252,7 +255,7 @@ export const de: Messages = {
     bestTurn: 'Beste Aufnahme {{points}}',
   },
   subscription: {
-    title: 'Darts per Kamera zählen',
+    title: 'Zählen per Kamera freischalten',
     intro: 'Dein Handy schaut auf die Scheibe und zählt jeden Dart von selbst.',
     feature: {
       camera: 'Automatisches Zählen mit der Kamera dieses Handys',

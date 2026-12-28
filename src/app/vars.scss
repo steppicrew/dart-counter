@@ -1,18 +1,52 @@
 // Single source of design tokens. Use with `@use 'vars' as vars;`.
 
-$color-bg: #111418;
-$color-surface: #1c2128;
-$color-text: #e8eaed;
-$color-text-muted: #9aa0a6;
-$color-accent: #4caf50;
-// White text on $color-accent is only ~2.8:1; buttons use this darker shade (5:1).
+// The colours depend on the theme. Each is a custom property, set by the mixins below.
+$color-bg: var(--color-bg);
+$color-surface: var(--color-surface);
+$color-text: var(--color-text);
+$color-text-muted: var(--color-text-muted);
+$color-accent: var(--color-accent);
+// Behind white text.
 $color-accent-strong: #2e7d32;
-$color-danger: #e53935;
-$color-border: #3a424d;
-$color-accent-bg: #1f3a24;
-$color-highlight: #263040;
-// Over the camera's picture.
+$color-danger: var(--color-danger);
+// Something to look at, but nothing is wrong.
+$color-attention: var(--color-attention);
+$color-border: var(--color-border);
+$color-accent-bg: var(--color-accent-bg);
+$color-highlight: var(--color-highlight);
+// Over the camera's picture, which is always dark.
 $color-glass: rgb(17 20 24 / 72%);
+
+@mixin dark {
+  color-scheme: dark;
+
+  --color-bg: #111418;
+  --color-surface: #1c2128;
+  --color-text: #e8eaed;
+  --color-text-muted: #9aa0a6;
+  --color-accent: #4caf50;
+  --color-danger: #e53935;
+  --color-attention: #ffd600;
+  --color-border: #3a424d;
+  --color-accent-bg: #1f3a24;
+  --color-highlight: #263040;
+}
+
+// Text on the background or a surface has a contrast of at least 4.5:1.
+@mixin light {
+  color-scheme: light;
+
+  --color-bg: #f3f4f6;
+  --color-surface: #fff;
+  --color-text: #1b1f24;
+  --color-text-muted: #59616a;
+  --color-accent: #2e7d32;
+  --color-danger: #c62828;
+  --color-attention: #7a5900;
+  --color-border: #bcc3cb;
+  --color-accent-bg: #d9eedb;
+  --color-highlight: #dfe7f2;
+}
 
 $font-stack: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 $space: 8px;
@@ -24,4 +58,5 @@ $board-black: #1b1b1b;
 $board-cream: #efe3c8;
 $board-wire: #8a8a8a;
 $board-surround: #0b0b0b;
+$board-number: #e8eaed;
 $marker: #ffd600;

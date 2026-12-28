@@ -8,7 +8,8 @@
   flex-direction: column;
   gap: vars.$space * 2;
   overflow: auto;
-  padding: calc(env(safe-area-inset-top) + #{vars.$space * 2}) vars.$space * 2
+  // Fills the screen, but its content is no wider than on the other screens.
+  padding: calc(env(safe-area-inset-top) + #{vars.$space * 2}) max(#{vars.$space * 2}, (100% - 32rem) / 2)
     calc(env(safe-area-inset-bottom) + #{vars.$space * 2});
   background: vars.$color-bg;
 

@@ -1,6 +1,8 @@
 package de.steppicrew.doublecheck
 
+import android.app.Activity
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import androidx.activity.OnBackPressedCallback
@@ -17,6 +19,7 @@ class MainActivity : BridgeActivity() {
         registerPlugin(SubscriptionPlugin::class.java)
         super.onCreate(savedInstanceState)
         keepClearOfSystemBars(findViewById(android.R.id.content))
+        colourBehindBars(this, getColor(R.color.background))
         followHistory()
         DevRoute.open(this, intent)
     }
@@ -45,8 +48,8 @@ class MainActivity : BridgeActivity() {
     /**
      * From target SDK 35 on, Android draws the app behind the status bar and the navigation buttons,
      * and a page that scrolls ends up under them. So the page gets the space between them only. What
-     * is behind the bars is the window's dark background, and capacitor.config.json sets their icons
-     * to light (SystemBars.style DARK), whatever theme the phone has.
+     * is behind the bars is dark until the page has loaded, with light icons (SystemBars.style DARK in
+     * capacitor.config.json). Then the page sets both to fit its own theme (src/native/screen.ts).
      *
      * The page is told that nothing covers it: env(safe-area-inset-*) is 0, or it would keep clear twice.
      */
@@ -60,5 +63,19 @@ class MainActivity : BridgeActivity() {
             WindowInsetsCompat.Builder(insets).setInsets(bars, Insets.NONE).setInsets(keyboard, Insets.NONE).build()
         }
         ViewCompat.requestApplyInsets(content)
+    }
+}
+
+/** What is behind the status bar and the navigation buttons, in the page's colour. */
+fun colourBehindBars(activity: Activity, color: Int) {
+    activity.findViewById<View>(android.R.id.content).setBackgroundColor(color)
+    val window = activity.window
+    // Else Android lays a veil under the buttons, light or dark like the phone and not like the page.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
+    // Before Android 15 the bars have a colour of their own.
+    @Suppress("DEPRECATION")
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+        window.statusBarColor = color
+        window.navigationBarColor = color
     }
 }

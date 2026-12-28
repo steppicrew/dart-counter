@@ -187,7 +187,7 @@
 
 .align-warning {
   margin-top: vars.$space * 0.5 !important;
-  color: vars.$marker;
+  color: vars.$color-attention;
 }
 
 .camera-side {
@@ -222,7 +222,7 @@
 
   &.is-takeout,
   &.is-blocked {
-    color: vars.$marker;
+    color: vars.$color-attention;
   }
 
   &.is-noBoard {
@@ -328,7 +328,7 @@
 
   .camera-status.is-takeout,
   .camera-status.is-blocked {
-    color: vars.$marker;
+    color: vars.$color-attention;
   }
 
   .scoreboard-row.is-current {

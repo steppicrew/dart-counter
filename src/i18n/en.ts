@@ -13,6 +13,9 @@ export const en = {
   },
   settings: {
     language: 'Language',
+    languageAuto: 'As the device ({{language}})',
+    theme: 'Appearance',
+    themes: { dark: 'Dark', light: 'Light', auto: 'As the device' },
   },
   home: {
     menu: 'Main menu',
@@ -252,7 +255,7 @@ export const en = {
     bestTurn: 'Best turn {{points}}',
   },
   subscription: {
-    title: 'Score darts by camera',
+    title: 'Unlock scoring by camera',
     intro: 'Your phone watches the board and counts every dart by itself.',
     feature: {
       camera: 'Automatic scoring with this phone’s camera',

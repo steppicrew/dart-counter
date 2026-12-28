@@ -27,6 +27,13 @@
   }
 }
 
+.setup-header {
+  display: flex;
+  gap: vars.$space;
+  align-items: center;
+  justify-content: space-between;
+}
+
 .setup-tagline {
   margin: 0;
   color: vars.$color-text-muted;

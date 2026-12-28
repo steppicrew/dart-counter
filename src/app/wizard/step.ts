@@ -3,8 +3,8 @@ import { useBack } from '../back.ts';
 import { useHomeStore } from '../homeStore.ts';
 import { useGameStore, type PlayMode } from '../gameStore.ts';
 
-/** What this device is → for a camera: who keeps score → how to set it up → players and rules. */
-export type Step = 'what' | 'camera' | 'phone' | 'devices' | 'game';
+/** How to use this device (from there also: its settings) → for a camera: who keeps score → how to set it up → players and rules. */
+export type Step = 'what' | 'settings' | 'camera' | 'phone' | 'devices' | 'game';
 
 /** Outside React: after a game the next one begins with the players, not with all questions again. */
 export const useWizard = create<{ step: Step }>()(() => ({ step: 'what' }));

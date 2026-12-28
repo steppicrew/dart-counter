@@ -2,7 +2,7 @@ import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import { de } from './de.ts';
 import { en } from './en.ts';
-import { DEFAULT_LANGUAGE, LANGUAGES, pickLanguage, type Language } from './languages.ts';
+import { DEFAULT_LANGUAGE, isLanguage, LANGUAGES, pickLanguage, type Language } from './languages.ts';
 import { storageKey } from '../storage/name.ts';
 
 /** Brand name, identical in every language. */
@@ -40,13 +40,22 @@ function syncDocumentLang(lng: string) {
 syncDocumentLang(i18n.language);
 i18n.on('languageChanged', syncDocumentLang);
 
-export async function setLanguage(lang: Language): Promise<void> {
+/** `auto`: the language of the phone or browser. */
+export type LanguageChoice = Language | 'auto';
+
+export function readLanguageChoice(): LanguageChoice {
+  const stored = readStored();
+  return isLanguage(stored) ? stored : 'auto';
+}
+
+export async function setLanguage(choice: LanguageChoice): Promise<void> {
   try {
-    localStorage.setItem(STORAGE_KEY, lang);
+    if (choice === 'auto') localStorage.removeItem(STORAGE_KEY);
+    else localStorage.setItem(STORAGE_KEY, choice);
   } catch {
     // Not persisted, but still switch for this session.
   }
-  await i18n.changeLanguage(lang);
+  await i18n.changeLanguage(choice === 'auto' ? pickLanguage(null, navigator.languages) : choice);
 }
 
 export default i18n;

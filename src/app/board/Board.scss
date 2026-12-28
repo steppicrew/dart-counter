@@ -46,7 +46,7 @@
   }
 
   .board-number {
-    fill: vars.$color-text;
+    fill: vars.$board-number;
     font-size: 15px;
     font-weight: 600;
   }
@@ -58,7 +58,7 @@
   stroke-width: 0.8;
 
   &.is-selected {
-    fill: vars.$color-text;
+    fill: vars.$board-number;
   }
 }
 

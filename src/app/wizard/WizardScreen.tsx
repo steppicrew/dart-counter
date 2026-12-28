@@ -2,14 +2,13 @@ import { useEffect, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { APP_NAME } from '../../i18n/i18n.ts';
-import { privacyUrl } from '../../native/platform.ts';
 import { useGameStore, type PlayMode } from '../gameStore.ts';
 import { HomeScreen } from '../HomeScreen.tsx';
-import { LanguagePicker } from '../LanguagePicker.tsx';
 import { CameraList } from '../link/CameraList.tsx';
 import { BoardView } from '../control/BoardView.tsx';
 import { cameraStatus, controlCamera, listenToDisplays, useHostStore } from '../link/hostStore.ts';
-import { SubscriptionLine } from '../subscription/SubscriptionLine.tsx';
+import { SettingsButton } from '../SettingsButton.tsx';
+import { SettingsScreen } from '../SettingsScreen.tsx';
 import { FIRST_STEP, go, useWizard } from './step.ts';
 import '../setup.scss';
 import './wizard.scss';
@@ -36,6 +35,7 @@ export function WizardScreen({ onJoin }: { onJoin: () => void }) {
     go(FIRST_STEP[chosen]);
   };
 
+  if (step === 'settings') return <SettingsScreen onBack={() => { go('what'); }} />;
   if (step === 'camera') {
     return (
       <Page title={t('wizard.who.title')} onBack={() => { go('what'); }}>
@@ -85,7 +85,7 @@ export function WizardScreen({ onJoin }: { onJoin: () => void }) {
     <main className="setup">
       <header className="setup-header">
         <h1>{APP_NAME}</h1>
-        <LanguagePicker />
+        <SettingsButton onClick={() => { go('settings'); }} />
       </header>
       <p className="setup-tagline">{t('app.tagline')}</p>
 
@@ -105,9 +105,6 @@ export function WizardScreen({ onJoin }: { onJoin: () => void }) {
         last={setup.mode === 'master'}
         onClick={() => { go('camera'); }}
       />
-
-      <SubscriptionLine />
-      <a className="setup-privacy" href={privacyUrl()} target="_blank" rel="noreferrer">{t('setup.privacy')}</a>
     </main>
   );
 }

@@ -1,10 +1,27 @@
 @use 'vars' as vars;
 
 :root {
-  color-scheme: dark;
+  @include vars.dark;
+
   background: vars.$color-bg;
   color: vars.$color-text;
   font-family: vars.$font-stack;
+}
+
+// Before `startTheme` has run there is no attribute, and it is dark.
+:root[data-theme='light'] {
+  @include vars.light;
+}
+
+// What lies on the camera's picture, and a screen that is to be dark, look the same in every theme.
+.is-live,
+.camera.is-align, // not the state of a camera in a list, which has the same class
+.camera-stage,
+.dark-screen,
+.loupe {
+  @include vars.dark;
+
+  color: vars.$color-text;
 }
 
 body {

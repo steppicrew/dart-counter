@@ -88,7 +88,7 @@
 
   &.is-closed {
     background: vars.$color-accent-strong;
-    color: vars.$color-text;
+    color: #fff;
   }
 }
 
@@ -155,8 +155,8 @@
   }
 
   &.is-selected {
-    border-color: vars.$marker;
-    outline: 2px solid vars.$marker;
+    border-color: vars.$color-attention;
+    outline: 2px solid vars.$color-attention;
   }
 }
 

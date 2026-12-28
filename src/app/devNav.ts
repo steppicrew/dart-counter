@@ -5,7 +5,7 @@ import { go } from './wizard/step.ts';
 
 // Screen shortcut for testing without taps, only in `pnpm dev` and the Android debug build
 // (there: am start -e screen play, see DevRoute.kt in android/app/src/debug):
-//   http://localhost:5173/?screen=setup | camera | phone | devices | game | play | win | clock | cricket | shanghai | highscore | modes | history | players | settings
+//   http://localhost:5173/?screen=setup | options | camera | phone | devices | game | play | win | clock | cricket | shanghai | highscore | modes | history | players | settings
 // Production builds drop this: both conditions are a compile-time `false` there.
 
 const DEMO = { players: ['Anna', 'Ben'], startScore: 501, inRule: 'straight', outRule: 'double' } as const;
@@ -29,6 +29,10 @@ export function applyDevScreen(): void {
   switch (screen) {
     case 'setup':
       store.quit();
+      break;
+    case 'options':
+      store.quit();
+      go('settings');
       break;
     case 'camera':
     case 'phone':

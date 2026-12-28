@@ -1,0 +1,17 @@
+@use 'vars' as vars;
+
+.select-row {
+  display: flex;
+  gap: vars.$space * 2;
+  align-items: center;
+  justify-content: space-between;
+
+  select {
+    min-width: 0;
+    min-height: 44px; // touch target
+    padding: vars.$space;
+    border: 1px solid vars.$color-border;
+    border-radius: vars.$space;
+    background: vars.$color-surface;
+  }
+}
