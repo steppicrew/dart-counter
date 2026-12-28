@@ -14,7 +14,8 @@ import { FIRST_STEP, go, useWizard } from './step.ts';
 import '../setup.scss';
 import './wizard.scss';
 
-const MODES: PlayMode[] = ['simple', 'controller', 'master'];
+/** A master camera is only offered once it is clear that no other device keeps score. */
+const MODES = ['simple', 'controller'] as const;
 
 export function WizardScreen({ onJoin }: { onJoin: () => void }) {
   const { t } = useTranslation();
@@ -35,9 +36,23 @@ export function WizardScreen({ onJoin }: { onJoin: () => void }) {
     go(FIRST_STEP[chosen]);
   };
 
+  if (step === 'camera') {
+    return (
+      <Page title={t('wizard.who.title')} onBack={() => { go('what'); }}>
+        <p className="setup-tagline">{t('wizard.who.text')}</p>
+        <Card title={t('wizard.who.other.title')} text={t('wizard.who.other.text')} onClick={onJoin} />
+        <Card
+          title={t('wizard.who.self.title')}
+          text={t('wizard.who.self.text')}
+          last={setup.mode === 'master'}
+          onClick={() => { choose('master'); }}
+        />
+      </Page>
+    );
+  }
   if (step === 'phone') {
     return (
-      <Page title={t('wizard.phone.title')} onBack={() => { go('what'); }} onNext={() => { go('game'); }}>
+      <Page title={t('wizard.phone.title')} onBack={() => { go('camera'); }} onNext={() => { go('game'); }}>
         <ol className="wizard-steps">
           <li>{t('wizard.phone.place')}</li>
           <li>{t('wizard.phone.light')}</li>
@@ -84,7 +99,12 @@ export function WizardScreen({ onJoin }: { onJoin: () => void }) {
           onClick={() => { choose(m); }}
         />
       ))}
-      <Card title={t('wizard.camera.title')} text={t('wizard.camera.text')} onClick={onJoin} />
+      <Card
+        title={t('wizard.camera.title')}
+        text={t('wizard.camera.text')}
+        last={setup.mode === 'master'}
+        onClick={() => { go('camera'); }}
+      />
 
       <SubscriptionLine />
       <a className="setup-privacy" href={privacyUrl()} target="_blank" rel="noreferrer">{t('setup.privacy')}</a>
