@@ -12,10 +12,14 @@ import { Scoreboard, TurnView } from '../Score.tsx';
 import { SettingsButton } from '../SettingsButton.tsx';
 import { Sheet } from '../Sheet.tsx';
 import { useTurn } from '../useTurn.ts';
+import { useWide } from '../useWide.ts';
 import { WinOverlay } from '../WinOverlay.tsx';
 import { BoardView } from './BoardView.tsx';
-import type { ControlledCamera } from './RemoteCamera.tsx';
+import type { ControlledCamera } from './look.ts';
 import './GameControl.scss';
+
+/** With more players there is only room for their scores. */
+const TURNS_SHOWN_FOR = 3;
 
 const MISS: ThrownDart = { segment: 0, multiplier: 0 };
 
@@ -44,6 +48,7 @@ export function GameControl({ shared, game, checkout, cameras, views, alive = tr
   const { t } = useTranslation();
   const { darts, waiting, watched } = shared;
   const { correcting, setCorrecting, markers } = useTurn(game, darts);
+  const wide = useWide();
   const [byHand, setByHand] = useState(false);
   const [settings, setSettings] = useState(false);
 
@@ -63,14 +68,15 @@ export function GameControl({ shared, game, checkout, cameras, views, alive = tr
   const entering = alive && (correcting !== null || (!over && (!watched || byHand)));
 
   return (
-    <main className="display">
+    <main className={clsx('display', wide && 'is-wide', wide && cameras.length > 0 && 'has-cameras')}>
       <div className="display-score">
         {alert}
         {/* Lost ones too: `alert` offers more about them, but only on the host. */}
         {shared.cameras.filter((c) => c.state === 'blind' || (c.state === 'lost' && !isHost)).map(({ name, state }) => (
           <p key={name} className="play-alert" role="alert">{t(state === 'lost' ? 'link.lostCamera' : 'play.cameraBlind', { name })}</p>
         ))}
-        <Scoreboard game={game} />
+        <Scoreboard game={game} history={wide && game.players.length <= TURNS_SHOWN_FOR} />
+        <div className="display-turn">
         <TurnView
           game={game}
           darts={darts}
@@ -100,8 +106,9 @@ export function GameControl({ shared, game, checkout, cameras, views, alive = tr
           )}
           <SettingsButton onClick={() => { setSettings(true); }} />
         </div>
+        </div>
       </div>
-      <BoardView cameras={cameras} views={views} markers={markers} forceBoard={!alive || byHand || correcting !== null} onControl={onControl}>
+      <BoardView cameras={cameras} views={views} markers={markers} forceBoard={!alive || byHand || correcting !== null} darts={darts.length} tiles={wide} onControl={onControl}>
         <Board markers={markers} disabled={false} locked={!entering} onDart={enter} />
       </BoardView>
       {settings && (

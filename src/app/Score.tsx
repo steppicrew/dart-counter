@@ -20,7 +20,7 @@ export function CurrentPlayer({ game }: { game: GameState }) {
 }
 
 /** All players: a list, or `compact` side by side at the bottom of the camera's picture. */
-export function Scoreboard({ game, compact = false }: { game: GameState; compact?: boolean }) {
+export function Scoreboard({ game, compact = false, history = false }: { game: GameState; compact?: boolean; history?: boolean }) {
   return (
     <ol className={clsx('scoreboard', compact && 'is-compact')} style={{ '--players': game.players.length } as CSSProperties}>
       {game.players.map((p, i) => {
@@ -29,10 +29,26 @@ export function Scoreboard({ game, compact = false }: { game: GameState; compact
           <li key={i} className={clsx('scoreboard-row', isCurrent && 'is-current')} aria-current={isCurrent || undefined}>
             <span className="scoreboard-name">{p.name}</span>
             <Standing game={game} player={i} />
+            {history && <Turns game={game} player={i} />}
           </li>
         );
       })}
     </ol>
+  );
+}
+
+const RECENT_TURNS = 6;
+
+/** What a player's last turns scored, the newest first. */
+function Turns({ game, player }: { game: GameState; player: number }) {
+  const { t } = useTranslation();
+  // Marks and targets say more than points there.
+  if (!isX01(game) && (game.config.game === 'cricket' || game.config.game === 'clock')) return null;
+  const done = game.turns.filter((turn, i) => turn.player === player && (i < game.turns.length - 1 || game.dartsInTurn === 0));
+  return (
+    <span className="scoreboard-turns" role="img" aria-label={t('play.lastTurns', { points: done.slice(-RECENT_TURNS).map((turn) => turn.scored).join(', ') })}>
+      {done.slice(-RECENT_TURNS).reverse().map((turn) => <span key={turn.firstDart} className={clsx(turn.bust && 'is-bust')}>{turn.scored}</span>)}
+    </span>
   );
 }
 

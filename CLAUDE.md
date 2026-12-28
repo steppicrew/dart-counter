@@ -31,7 +31,7 @@ pnpm vitest run src/board/geometry.test.ts -t "radial wires"   # one file / one 
 pnpm brand               # regenerate the icons for web, Android and Play (needs Inkscape)
 pnpm privacy             # regenerate public/privacy/ after a change to scripts/privacy.ts or CONTACT_EMAIL
 pnpm android debug       # build-output/…-debug.apk; also: apk, bundle (signed release). Needs .env
-pnpm screenshots         # store screenshots and feature graphics (--scene 02-live --lang de for some)
+pnpm screenshots         # store screenshots (phone and tablet) and feature graphics (--scene 02-live --lang de for some)
 pnpm pass <name>         # a free pass for the web version, see "Android app"; send the link privately
 pnpm play:upload --status        # what Play holds. Without --status: uploads; see the script's header
 pnpm play:subscription --dry-run # the subscription's prices and trial from .env; without --dry-run: sends them
@@ -122,6 +122,7 @@ What a user chooses in the wizard. Use these names everywhere, in the app and wh
 - **Camera:** runs capture + vision, sends detection reports to the host.
 - **Display** (in the app: "second screen", only in Settings, not a role of its own): another device linked to the host by the same QR handshake (`#show=…` instead of `#join=…`; the host chooses the role). It shows the score, takes corrections, starts and ends games and looks after all cameras, so that nobody touches the phones that film.
   - **Cameras from afar** (`app/control/`, `protocol/control.ts`): the display sends `control` messages with a camera's number (0 is the host's own); the host passes them on, and `CameraPanel` carries them out: `look`, `find`, `place`, `zoom`, `empty`, `on`, `off`. The answer to `look` is one JPEG (960 px) with the board's five points, as `view` messages of 12 kB. `RemoteCamera` asks once a second while it is on screen. A controller uses the same view directly: `GameControl` is the screen of both, on a controller fed by `PlayScreen`.
+  - **Tablets** (`useWide`): with room for it, `GameControl` shows scores, board and all cameras at once. `CameraTile` asks for a picture with every dart and else only every 4 s, because each costs the phone energy; a tap opens the camera large (`RemoteCamera`, every second). Up to three players also see their last turns. The players' rows share the height that the turn and the buttons leave (`--row`, `--rest` in `GameControl.scss`).
   - **Dark screens** (`DarkScreen.tsx`): while there is a controller or a second screen (`controlled`), the cameras' screens go black after 20 s without a touch. They can't be switched off, because the camera stops with the page. The Android app also turns the brightness down.
   - It keeps no game of its own. After every change the host sends the config, the darts and what the cameras do (`game`), and `DisplayScreen` replays them. `Score.tsx` and `useTurn.ts` are shared with the play screen.
   - Every tap goes to the host as a `command`, handled in `PlayScreen` (`onDisplay`). It carries the number of darts the display knew of, and is ignored if that has changed since, so a double tap or a dart seen meanwhile does no harm. Corrections go by the dart's index instead.

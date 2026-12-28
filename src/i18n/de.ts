@@ -88,6 +88,7 @@ export const de: Messages = {
     },
   },
   control: {
+    toBoard: 'Zurück zur Scheibe',
     board: 'Scheibe',
     cameras: 'Kameras',
     pick: 'Wähle eine Kamera, um ihr Bild zu sehen und sie auszurichten.',
@@ -102,6 +103,7 @@ export const de: Messages = {
   },
   play: {
     board: 'Dartscheibe: Tippe, wo der Dart steckt. Halten und ziehen für eine Lupe.',
+    lastTurns: 'Letzte Aufnahmen: {{points}}',
     average: 'Ø {{avg}}',
     upNext: '{{name}} ist dran',
     turnScore: '{{points}} Punkte',

@@ -1,22 +1,15 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { fromStandard, type BoardKind } from '../../board/electronic.ts';
+import type { BoardKind } from '../../board/electronic.ts';
 import type { CameraControl, CameraView, CameraZoom } from '../../protocol/control.ts';
-import type { CameraState } from '../../protocol/messages.ts';
 import { HANDLE_POINTS } from '../../vision/calibration.ts';
-import { fitHomography, MIN_VIEW_ANGLE_DEG, project, viewAngleDeg, type Homography, type Point } from '../../vision/homography.ts';
+import { fitHomography, MIN_VIEW_ANGLE_DEG, viewAngleDeg, type Point } from '../../vision/homography.ts';
 import type { Marker } from '../board/Board.tsx';
-import { BoardOutline } from '../camera/BoardOutline.tsx';
 import { Handles } from '../camera/Handles.tsx';
 import { nearestHandle } from '../camera/nearestHandle.ts';
+import { CameraPicture } from './CameraPicture.tsx';
+import { frameOf, useLook, type ControlledCamera } from './look.ts';
 import './control.scss';
-
-/** A camera as other devices see it. Number 0 is the master camera's own. */
-export interface ControlledCamera {
-  n: number;
-  name: string;
-  state: CameraState | 'lost';
-}
 
 const LOOK_MS = 1000;
 /** The zoom slider sends its value once it rests. */
@@ -38,31 +31,16 @@ export function RemoteCamera({ camera: { state }, view, markers, onControl }: {
   /** All of the picture instead of the part with the board. */
   const [whole, setWhole] = useState(false);
   const drag = useRef<{ index: number; dx: number; dy: number } | null>(null);
-  const onControlRef = useRef(onControl);
-  useEffect(() => {
-    onControlRef.current = onControl;
-  }, [onControl]);
 
   const running = state !== 'off' && state !== 'lost';
-  useEffect(() => {
-    if (!running) return;
-    const look = () => {
-      if (document.visibilityState === 'visible') onControlRef.current({ do: 'look' });
-    };
-    look();
-    const timer = window.setInterval(look, LOOK_MS);
-    return () => { window.clearInterval(timer); };
-  }, [running]);
+  useLook(running, LOOK_MS, onControl);
 
   const handles = draft ?? view?.handles ?? [];
   const homography = view ? fitHomography(HANDLE_POINTS, handles) : null;
   const tooFlat = homography !== null && viewAngleDeg(homography) < MIN_VIEW_ANGLE_DEG;
 
-  // The camera's own points, not those being dragged: the picture must not move under the finger.
-  const found = view && !whole && state !== 'align' ? fitHomography(HANDLE_POINTS, view.handles) : null;
-  const box = view && (found ? around(found) : { x: 0, y: 0, width: view.width, height: view.height });
-  const viewBox = box && `${box.x} ${box.y} ${box.width} ${box.height}`;
-  /** Points and darts keep their size on the screen. */
+  const box = view && frameOf(view, state, whole);
+  /** Points keep their size on the screen. */
   const unit = box ? Math.max(box.width, box.height) / 100 : 1;
 
   const toPicture = (e: PointerEvent<SVGSVGElement>): (Point & { perPixel: number }) | null => {
@@ -102,32 +80,18 @@ export function RemoteCamera({ camera: { state }, view, markers, onControl }: {
     <div className="remote-camera">
       <p className={`camera-status is-${state}`} role="status">{t(`link.state.${state}`)}</p>
       {view && box ? (
-        <div className="remote-picture" style={{ aspectRatio: `${box.width} / ${box.height}`, '--shape': box.width / box.height } as React.CSSProperties}>
-          <svg viewBox={viewBox} role="img" aria-label={t('control.picture')}>
-            <image href={`data:image/jpeg;base64,${view.image}`} width={view.width} height={view.height} />
-          </svg>
-          <BoardOutline
-            homography={homography}
-            width={view.width}
-            height={view.height}
-            viewBox={viewBox}
-            style={{ '--view-scale': 1, touchAction: draft ? 'none' : 'auto' } as React.CSSProperties}
-            onPointerDown={onPointerDown}
-            onPointerMove={onPointerMove}
-            onPointerUp={onPointerEnd}
-            onPointerCancel={onPointerEnd}
-          >
-            {draft ? (
-              <Handles points={draft} unit={unit} />
-            ) : (
-              homography && markers.map((m) => {
-                const board = fromStandard(view.kind, m.xMm, m.yMm);
-                const p = project(homography, board.x, board.y);
-                return <circle key={m.key} className="remote-dart" cx={p.x} cy={p.y} r={unit} />;
-              })
-            )}
-          </BoardOutline>
-        </div>
+        <CameraPicture
+          view={view}
+          frame={box}
+          homography={homography}
+          markers={markers}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerEnd}
+          onPointerCancel={onPointerEnd}
+        >
+          {draft && <Handles points={draft} unit={unit} />}
+        </CameraPicture>
       ) : (
         <p>{t('control.waiting')}</p>
       )}
@@ -171,14 +135,6 @@ export function RemoteCamera({ camera: { state }, view, markers, onControl }: {
       )}
     </div>
   );
-}
-
-/** The part of the picture with the board and its flights. */
-function around(h: Homography) {
-  const points = Array.from({ length: 12 }, (_, i) => project(h, 250 * Math.cos((i * Math.PI) / 6), 250 * Math.sin((i * Math.PI) / 6)));
-  const [xs, ys] = [points.map((p) => p.x), points.map((p) => p.y)];
-  const [x, y] = [Math.min(...xs), Math.min(...ys)];
-  return { x, y, width: Math.max(1, Math.max(...xs) - x), height: Math.max(1, Math.max(...ys) - y) };
 }
 
 function ZoomSlider({ zoom, onZoom }: { zoom: CameraZoom; onZoom: (value: number) => void }) {

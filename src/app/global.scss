@@ -17,6 +17,7 @@
 .is-live,
 .camera.is-align, // not the state of a camera in a list, which has the same class
 .camera-stage,
+.camera-tile,
 .dark-screen,
 .loupe {
   @include vars.dark;

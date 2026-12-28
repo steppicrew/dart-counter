@@ -135,3 +135,275 @@
     }
   }
 }
+
+// Room for everything at once: scores on the left, the board, and the cameras on the right.
+.display.is-wide {
+  --rest: 350px;
+
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(16rem, 30%) minmax(0, 1fr);
+  align-items: stretch;
+  height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  min-height: 0;
+
+  .display-score {
+    min-height: 0;
+    overflow: auto;
+  }
+
+  // The players share what the turn and the buttons leave over.
+  .scoreboard {
+    --row: min(11rem, (100dvh - var(--rest)) / var(--players));
+  }
+
+  &:has(.turn-goal) {
+    --rest: 400px;
+  }
+
+  // The name and the number in the first line, what else there is below.
+  .scoreboard-row {
+    flex-wrap: wrap;
+    align-content: center;
+    box-sizing: border-box;
+    min-height: calc(var(--row) - #{vars.$space * 0.5});
+    padding-block: vars.$space * 0.5;
+  }
+
+  .scoreboard-name {
+    flex: 1 1 40%;
+    font-size: clamp(1.125rem, var(--row) * 0.3, 2.5rem);
+  }
+
+  .scoreboard-remaining {
+    order: 1;
+    font-size: clamp(1.5rem, var(--row) * 0.58, 6rem);
+    line-height: 1;
+  }
+
+  .scoreboard-avg {
+    font-size: 1rem;
+  }
+
+  // Cricket: the marks take the second line, as large as the row allows.
+  .scoreboard-row:has(.marks) {
+    .scoreboard-name {
+      font-size: clamp(1rem, var(--row) * 0.26, 2rem);
+    }
+
+    .scoreboard-remaining {
+      font-size: clamp(1.125rem, var(--row) * 0.36, 3.5rem);
+    }
+
+    .marks {
+      flex: 1 0 100%;
+      gap: 2px;
+      justify-content: space-between;
+      order: 2;
+    }
+
+    .marks-number {
+      padding-block: 0;
+      font-size: clamp(0.75rem, var(--row) * 0.17, 1.5rem);
+    }
+  }
+
+  .scoreboard-row:has(.scoreboard-turns) .scoreboard-avg {
+    order: 3;
+  }
+
+  .scoreboard-turns {
+    display: flex;
+    flex: 1 1 60%;
+    flex-wrap: wrap;
+    gap: vars.$space * 0.5;
+    order: 2;
+    overflow: hidden;
+    height: 1.5em; // one line of them
+    font-variant-numeric: tabular-nums;
+
+    span {
+      padding: 0 vars.$space;
+      border-radius: vars.$space * 0.5;
+      background: vars.$color-bg;
+      color: vars.$color-text-muted;
+      line-height: 1.5;
+    }
+
+    .is-bust {
+      color: vars.$color-danger;
+    }
+  }
+
+  .display-turn {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: vars.$space;
+  }
+
+  .turn-header {
+    font-size: 1.25rem;
+  }
+
+  .turn-dart {
+    min-height: 64px;
+    font-size: 2rem;
+  }
+
+  .turn-hint {
+    font-size: 1rem;
+  }
+
+  // Always in the same place, whatever is above.
+  .play-actions {
+    margin-top: auto;
+  }
+
+  .board-main {
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+  }
+
+  .board,
+  .board-svg {
+    height: 100%;
+    max-height: none;
+  }
+}
+
+.board-view.has-tiles {
+  display: grid;
+  grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr);
+  gap: vars.$space * 2;
+  min-height: 0;
+}
+
+.camera-tiles {
+  display: grid;
+  grid-auto-rows: minmax(0, 24rem);
+  align-content: center;
+  gap: vars.$space;
+  min-width: 0;
+  min-height: 0;
+}
+
+.camera-tile {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+
+  &.is-troubled {
+    border: 3px solid vars.$color-danger;
+  }
+
+  &[aria-pressed='true'] {
+    border-color: vars.$color-accent;
+  }
+
+  .remote-picture {
+    position: absolute;
+    inset: 0;
+    align-self: stretch;
+    width: auto;
+    aspect-ratio: auto !important; // it has the picture's own
+    border-radius: 0;
+  }
+}
+
+.camera-tile-name {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  gap: vars.$space;
+  justify-content: space-between;
+  padding: vars.$space * 0.5 vars.$space;
+  background: vars.$color-glass;
+  font-size: 0.875rem;
+
+  .camera-status {
+    font-size: inherit;
+  }
+}
+
+.board-back {
+  margin-bottom: vars.$space;
+}
+
+// A small tablet.
+@media (orientation: landscape) and (max-height: 700px) {
+  .display.is-wide {
+    --rest: 300px;
+
+    gap: vars.$space;
+    padding: vars.$space;
+
+    &:has(.turn-goal) {
+      --rest: 345px;
+    }
+
+    .display-score {
+      gap: vars.$space;
+    }
+
+    .scoreboard-row {
+      padding-block: 0;
+    }
+
+    .scoreboard-name {
+      font-size: clamp(1rem, var(--row) * 0.3, 2.5rem);
+    }
+
+    .scoreboard-remaining {
+      font-size: clamp(1.25rem, var(--row) * 0.58, 6rem);
+    }
+
+    .turn-dart {
+      min-height: 48px;
+      font-size: 1.5rem;
+    }
+
+    .turn-hint {
+      font-size: 0.875rem;
+    }
+
+    .play-actions button {
+      padding-inline: vars.$space * 0.5;
+    }
+  }
+}
+
+// A tablet held upright: the scores side by side, the board, and the cameras below it.
+@media (orientation: portrait) {
+  .display.is-wide {
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+
+    .display-score {
+      overflow: visible;
+    }
+
+    .scoreboard {
+      --row: 9rem;
+
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(max(30%, 11rem), 1fr));
+      gap: vars.$space;
+    }
+  }
+
+  .board-view.has-tiles {
+    grid-template-rows: minmax(0, 1.6fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .camera-tiles {
+    grid-auto-flow: column;
+    grid-auto-rows: minmax(0, 1fr);
+    grid-auto-columns: minmax(0, 1fr);
+    align-content: stretch;
+  }
+}

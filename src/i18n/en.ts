@@ -88,6 +88,7 @@ export const en = {
     },
   },
   control: {
+    toBoard: 'Back to the board',
     board: 'Board',
     cameras: 'Cameras',
     pick: 'Choose a camera to see its picture and to align it.',
@@ -102,6 +103,7 @@ export const en = {
   },
   play: {
     board: 'Dartboard: tap where the dart landed. Hold and move for a magnified view.',
+    lastTurns: 'Last turns: {{points}}',
     average: 'Avg {{avg}}',
     upNext: '{{name}} is up',
     turnScore: '{{points}} points',
