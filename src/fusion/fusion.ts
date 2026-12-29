@@ -35,12 +35,16 @@ const SAME_LOOK_MS = 100;
 const TAKEOUT_WINDOW_MS = 2000;
 /** A late report this close to a known dart is the same dart. */
 const SAME_DART_MM = 25;
+/** Two darts in one picture with their points this close are one dart, seen as two. */
+const TWIN_MM = 5;
 
 interface Throw {
   since: number;
   /** The camera that saw it first. */
   reporter: string;
   tips: Map<string, Tip>;
+  /** When a camera reported it after it was passed on. */
+  late: Map<string, number>;
   /** The cameras that saw something fly, but no new dart. */
   misses: Set<string>;
   /** The camera that reported it had just reported another one, from the same picture. */
@@ -60,6 +64,10 @@ interface Camera {
   /** When it last reported a dart. */
   lastDart: number;
 }
+
+type Spot = Pick<Tip, 'xMm' | 'yMm'>;
+const apart = (a: Spot, b: Spot): number => Math.hypot(a.xMm - b.xMm, a.yMm - b.yMm);
+const isTwin = (a: Tip | undefined, b: Tip): boolean => a !== undefined && apart(a, b) < TWIN_MM;
 
 export class Fusion {
   private cameras = new Map<string, Camera>();
@@ -165,25 +173,49 @@ export class Fusion {
     // Another camera did see the dart, or saw something fly too.
     const target = this.throws.find((t) => !t.tips.has(id) && !t.misses.has(id) && now - t.since < LATE_MS);
     if (target) target.misses.add(id);
-    else this.throws.push({ since: now, reporter: id, tips: new Map(), misses: new Set([id]), extra: false, result: null });
+    else this.throws.push({ since: now, reporter: id, tips: new Map(), late: new Map(), misses: new Set([id]), extra: false, result: null });
   }
 
   private addTip(id: string, tip: Tip, now: number, extra: boolean): void {
-    // A camera reports each dart once, so its report belongs to a throw it hasn't seen: one
-    // still open, one passed on a moment ago, or a known dart close by. The nearest one wins.
+    // Or the other camera's report would go to one of them, and the other would count as well.
+    if (extra && this.throws.some((t) => isTwin(t.tips.get(id), tip))) return;
+    // A camera reports each dart once, so its report belongs to a throw it hasn't seen: a known
+    // dart close by, one still open, or one passed on a moment ago. Of several, the nearest wins.
     const distance = (t: Throw) => {
       const [first] = t.tips.values();
-      const at = t.result ?? first ?? tip;
-      return Math.hypot(at.xMm - tip.xMm, at.yMm - tip.yMm);
+      return apart(t.result ?? first ?? tip, tip);
     };
+    const rank = (t: Throw) => (t.result && distance(t) >= SAME_DART_MM ? 1 : 0);
     const [target] = this.throws
       // A camera that saw no dart in this throw now sees the next one.
-      .filter((t) => !t.tips.has(id) && !t.misses.has(id) && (!t.result || now - t.since < LATE_MS || distance(t) < SAME_DART_MM))
-      .sort((a, b) => distance(a) - distance(b));
+      .filter((t) => !t.tips.has(id) && !t.misses.has(id) && (!t.result || now - t.since < LATE_MS || rank(t) === 0))
+      .sort((a, b) => rank(a) - rank(b) || distance(a) - distance(b));
     if (target) {
       target.tips.set(id, tip);
+      if (target.result) target.late.set(id, now);
       return;
     }
-    this.throws.push({ since: now, reporter: id, tips: new Map([[id, tip]]), misses: new Set(), extra, result: null });
+    const tips = new Map([[id, tip], ...this.takeBack(tip, now)]);
+    this.throws.push({ since: now, reporter: id, tips, late: new Map(), misses: new Set(), extra, result: null });
+  }
+
+  /**
+   * A camera that never saw the last dart is the first to see this one: its report was taken
+   * for a late one of the last dart. Now that there is a dart closer to it, it belongs there.
+   */
+  private takeBack(tip: Tip, now: number): [string, Tip][] {
+    const taken: [string, Tip][] = [];
+    for (const { result, tips, late } of this.throws) {
+      for (const [id, at] of late) {
+        const other = tips.get(id);
+        if (!result || !other || now - at > THROW_WINDOW_MS) continue;
+        const off = apart(result, other);
+        if (off < SAME_DART_MM || off <= apart(tip, other)) continue;
+        tips.delete(id);
+        late.delete(id);
+        taken.push([id, other]);
+      }
+    }
+    return taken;
   }
 }

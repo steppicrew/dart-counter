@@ -39,6 +39,15 @@ describe('combine', () => {
     expect(Math.hypot(p.xMm - 10, p.yMm - 70)).toBeLessThan(0.1);
   });
 
+  it('finds it too when the other one is a little off itself, as in a game on 2026-12-29', () => {
+    const p = combine([
+      { xMm: 122, yMm: -91, axisX: 0.83, axisY: 0.56, confidence: 1 },
+      { xMm: 45, yMm: -162, axisX: -0.56, axisY: 0.83, confidence: 1 },
+    ]);
+    expect(Math.hypot(p.xMm - 37, p.yMm + 149)).toBeLessThan(2);
+    expect(p.unsure).toBe(true);
+  });
+
   it.each([3, 4])('outvotes one mistaken camera of %i', (n) => {
     const tips = ANGLES.slice(0, n).map((deg) => tip(0, 130, deg));
     tips[1] = tip(50, 60, 90);
@@ -126,6 +135,29 @@ describe('Fusion', () => {
     // Alone, there is nobody to contradict it.
     const alone = setup(1).fusion;
     expect([...alone.report('cam0', dart(tip(5, 40, 0)), 0), ...alone.report('cam0', dart(tip(61, 154, 0)), 1)]).toHaveLength(2);
+  });
+
+  it('counts one dart once when a camera reports it twice in one picture', () => {
+    const { fusion } = setup(2);
+    fusion.report('cam0', dart(tip(-2, 37, 0)), 0);
+    fusion.report('cam0', dart(tip(-2, 38, 0)), 1);
+    expect(fusion.report('cam1', dart(tip(-3, 37, 90)), 400)).toHaveLength(1);
+    expect(fusion.tick(2900)).toEqual([]);
+    // Nor does the next dart belong to the second report.
+    fusion.report('cam1', dart(tip(27, 59, 90)), 3000);
+    expect(fusion.report('cam0', dart(tip(27, 59, 0)), 3100)).toMatchObject([{ xMm: expect.closeTo(27) as number }]);
+  });
+
+  it.each([0, 1])('combines both cameras for the dart after one that only the first saw, camera %i first', (first) => {
+    const { fusion } = setup(2);
+    fusion.report('cam0', dart(tip(138, -182, 0)), 0);
+    expect(fusion.tick(THROW_WINDOW_MS)).toHaveLength(1);
+    const next = [dart(tip(117, -102, 0, 8)), dart(tip(117, -102, 90, 8))];
+    const events = [first, 1 - first].flatMap((i, k) => fusion.report(`cam${i}`, next[i] ?? TAKEOUT, 3000 + k * 400));
+    events.push(...fusion.tick(9000));
+    expect(events).toHaveLength(1);
+    // Alone, each of them is 8 mm off.
+    expect(events[0]).toMatchObject({ xMm: expect.closeTo(117, 0) as number, yMm: expect.closeTo(-102, 0) as number });
   });
 
   it('keeps two darts next to each other apart', () => {

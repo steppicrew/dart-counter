@@ -18,6 +18,11 @@ const ACROSS_MM = 0.8;
 const ALONG_MM = 4;
 /** Further off than this, in units of the errors above, a camera is mistaken. */
 const OUTLIER = 3.5;
+/**
+ * When one of two cameras saw only the far part of a dart, the other one's tip may be this far
+ * from where their lines cross. In a real game it was up to 17 mm.
+ */
+const CROSSING_MM = 20;
 
 /**
  * Least squares over all cameras: in effect the point where the dart lines cross.
@@ -52,13 +57,13 @@ export function combine(tips: readonly Tip[]): FusedDart {
 
 function combineTwo(a: Tip, b: Tip): FusedDart {
   const at = solvePoint([a, b]);
-  if (findWorst([a, b], at).error <= OUTLIER) return { xMm: at.x, yMm: at.y, unsure: isNearWire(at.x, at.y, 1) };
+  if (findWorst([a, b], at).error <= OUTLIER) return { xMm: at.x, yMm: at.y, unsure: isNearWire(at.x, at.y, 2) };
   // Both know the dart's line even if one of them took the wrong end or lost the front
   // part. So if the lines cross close to one of the tips, the dart is there.
   const cross = crossing(a, b);
   if (cross) {
     const off = Math.min(...[a, b].map((t) => Math.hypot(cross.x - t.xMm, cross.y - t.yMm)));
-    if (off <= OUTLIER * ALONG_MM) return { xMm: cross.x, yMm: cross.y, unsure: true };
+    if (off <= CROSSING_MM) return { xMm: cross.x, yMm: cross.y, unsure: true };
   }
   // Otherwise one of them saw something else. Believe the one that saw a dart more clearly.
   const best = b.confidence > a.confidence ? b : a;
