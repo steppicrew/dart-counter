@@ -1,3 +1,2 @@
-Tablets show everything at once: big scores, the board and the pictures of all cameras. Tap a camera to see it large.
-New settings behind the cogwheel on the first screen: light or dark, language, and a name for your device.
-New app icon.
+More reliable scoring with two or more cameras: what each camera sees now goes to the right dart, and no dart counts twice.
+Close calls are marked with "?" more often, so you can check them.

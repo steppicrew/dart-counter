@@ -1,3 +1,2 @@
-Auf Tablets siehst du jetzt alles auf einmal: großen Punktestand, die Scheibe und die Bilder aller Kameras. Tippe eine Kamera an, um sie groß zu sehen.
-Neue Einstellungen hinter dem Zahnrad auf der ersten Seite: hell oder dunkel, Sprache und ein Name für dein Gerät.
-Neues App-Symbol.
+Zuverlässigeres Zählen mit zwei oder mehr Kameras: Was jede Kamera sieht, wird jetzt dem richtigen Dart zugeordnet, und kein Dart zählt doppelt.
+Knappe Darts sind öfter mit „?“ markiert, damit du sie prüfen kannst.
