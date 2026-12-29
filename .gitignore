@@ -7,6 +7,11 @@ build-output/
 .vite/
 coverage/
 
+# Logs and recordings from testers: this repository is public.
+doublecheck-*.txt
+doublecheck-*.mp4
+doublecheck-*.webm
+
 # Secrets: this repository is public.
 .env*
 !.env.example
