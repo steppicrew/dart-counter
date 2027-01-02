@@ -14,6 +14,14 @@ if (envFile.isFile()) {
     }
 }
 def setting = { String key -> (System.getenv(key) ?: dotEnv[key])?.replace('$HOME', System.getProperty('user.home')) }
+// A password can be replaced by gopass:<entry>. The password store is asked only when a release is built, so other
+// builds never wait for a passphrase.
+def releaseRequested = gradle.startParameter.taskNames.any { it ==~ /(?i).*(release|publish).*|(.*:)?(build|assemble|bundle)/ }
+def secret = { String key ->
+    def value = setting(key)
+    if (!value?.startsWith('gopass:') || !releaseRequested) return value
+    providers.exec { commandLine 'gopass', 'show', '-o', value.substring(7) }.standardOutput.asText.get().trim()
+}
 def keystoreFile = setting('ANDROID_KEYSTORE_FILE')
 def hasKeystore = keystoreFile && setting('ANDROID_KEYSTORE_PASSWORD') && new File(keystoreFile).isFile()
 
@@ -39,9 +47,9 @@ android {
         if (hasKeystore) {
             release {
                 storeFile file(keystoreFile)
-                storePassword setting('ANDROID_KEYSTORE_PASSWORD')
+                storePassword secret('ANDROID_KEYSTORE_PASSWORD')
                 keyAlias setting('ANDROID_KEY_ALIAS') ?: 'upload'
-                keyPassword setting('ANDROID_KEY_PASSWORD') ?: setting('ANDROID_KEYSTORE_PASSWORD')
+                keyPassword secret('ANDROID_KEY_PASSWORD') ?: secret('ANDROID_KEYSTORE_PASSWORD')
             }
         }
     }

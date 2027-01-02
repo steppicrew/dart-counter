@@ -37,7 +37,7 @@ pnpm play:upload --status        # what Play holds. Without --status: uploads; s
 pnpm play:subscription --dry-run # the subscription's prices and trial from .env; without --dry-run: sends them
 ```
 
-Everything configurable (toolchain, addresses, prices, signing, Play access) is in `.env`, documented in `.env.example`. **This repository is public, but not open source** (`LICENSE`): all rights are with Stephan Hantigk and zissis2019. `.env` and key files are ignored, never commit them or print their values. The web build needs no `.env`.
+Everything configurable (toolchain, addresses, prices, signing, Play access) is in `.env`, documented in `.env.example`. A password there can be `gopass:<entry>`: Gradle then takes it from the password store, for release builds only. On the owner's computer it always is; never write it back in plain text. **This repository is public, but not open source** (`LICENSE`): all rights are with Stephan Hantigk and zissis2019. `.env` and key files are ignored, never commit them or print their values. The web build needs no `.env`.
 
 Run `pnpm lint`, `pnpm test` and `pnpm build` before every commit. TypeScript stays on 6.0 until typescript-eslint supports 7. New dependencies with install scripts must be approved or denied in `pnpm-workspace.yaml` (`allowBuilds`), or `pnpm add` fails.
 
